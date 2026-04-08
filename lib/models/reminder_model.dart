@@ -35,6 +35,9 @@ class Reminder {
   final String? time; // Stored as "HH:mm" for simplicity
   final DateTime? scheduledAt;
   final bool isCompleted;
+  final String? itemId; // Link to a specific ChecklistItem
+  final DateTime? lastDismissedAt; // Legacy for migration
+  final List<DateTime> dismissedDates; // For "Hide for today" snooze
   final DateTime createdAt;
 
   Reminder({
@@ -44,8 +47,12 @@ class Reminder {
     this.time,
     this.scheduledAt,
     this.isCompleted = false,
+    this.itemId,
+    this.lastDismissedAt,
+    List<DateTime>? dismissedDates,
     DateTime? createdAt,
-  }) : createdAt = createdAt ?? DateTime.now();
+  }) : dismissedDates = dismissedDates ?? [],
+       createdAt = createdAt ?? DateTime.now();
 
   // Jitter configuration (minutes)
   static const Map<ReminderImportance, int> jitterRange = {
@@ -68,6 +75,9 @@ class Reminder {
     String? time,
     DateTime? scheduledAt,
     bool? isCompleted,
+    String? itemId,
+    DateTime? lastDismissedAt,
+    List<DateTime>? dismissedDates,
     DateTime? createdAt,
   }) {
     return Reminder(
@@ -77,6 +87,9 @@ class Reminder {
       time: time ?? this.time,
       scheduledAt: scheduledAt ?? this.scheduledAt,
       isCompleted: isCompleted ?? this.isCompleted,
+      itemId: itemId ?? this.itemId,
+      lastDismissedAt: lastDismissedAt ?? this.lastDismissedAt,
+      dismissedDates: dismissedDates ?? this.dismissedDates,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -89,6 +102,9 @@ class Reminder {
       'time': time,
       'scheduledAt': scheduledAt?.toIso8601String(),
       'isCompleted': isCompleted,
+      'itemId': itemId,
+      'lastDismissedAt': lastDismissedAt?.toIso8601String(),
+      'dismissedDates': dismissedDates.map((d) => d.toIso8601String()).toList(),
       'createdAt': createdAt.toIso8601String(),
     };
   }
@@ -105,6 +121,13 @@ class Reminder {
           ? DateTime.parse(json['scheduledAt'] as String)
           : null,
       isCompleted: json['isCompleted'] as bool? ?? false,
+      itemId: json['itemId'] as String?,
+      lastDismissedAt: json['lastDismissedAt'] != null
+          ? DateTime.parse(json['lastDismissedAt'] as String)
+          : null,
+      dismissedDates: (json['dismissedDates'] as List?)
+          ?.map((d) => DateTime.parse(d as String))
+          .toList(),
       createdAt: json['createdAt'] != null
           ? DateTime.parse(json['createdAt'] as String)
           : DateTime.now(),
@@ -175,5 +198,73 @@ class Reminder {
     }
 
     return scheduledTime;
+  }
+
+  /// NEW: Dynamic Fibonacci Appearance Calculator
+  static List<DateTime> getScheduledAppearanceDates(DateTime targetDate, ReminderImportance importance) {
+    List<DateTime> dates = [];
+    DateTime targetDay = DateTime(targetDate.year, targetDate.month, targetDate.day);
+    DateTime today = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+
+    // Security: If target is already past, just show today (as late/sticky)
+    if (targetDay.isBefore(today)) {
+      return [today];
+    }
+
+    // Total days between today and target
+    int maxDays = targetDay.difference(today).inDays;
+
+    // Always include Day J
+    dates.add(targetDay);
+
+    // Fibonacci sequence start (a, b)
+    int a = 1;
+    int b = 2;
+
+    // URGENT Rule: Daily harassment for the last 4 days
+    if (importance == ReminderImportance.urgent) {
+      for (int i = 1; i <= 4; i++) {
+        if (i <= maxDays) dates.add(targetDay.subtract(Duration(days: i)));
+      }
+      // Advance Fibonacci to resume after these 4 days (a=5, b=8)
+      a = 5; 
+      b = 8;
+    }
+
+    int fib = a;
+    int index = 0;
+
+    // Dynamic Loop: Stops exactly when reaching "today"
+    while (fib <= maxDays) {
+      if (importance == ReminderImportance.normal) {
+        // NORMAL: Skip every other Fibonacci number to be less intrusive
+        // Ex: 1, 3, 8, 21, 55...
+        if (index % 2 == 0) {
+          dates.add(targetDay.subtract(Duration(days: fib)));
+        }
+      } 
+      else if (importance == ReminderImportance.important || importance == ReminderImportance.urgent) {
+        // IMPORTANT / URGENT (suite): Full Fibonacci sequence
+        // Ex: 1, 2, 3, 5, 8, 13, 21, 34...
+        final candidate = targetDay.subtract(Duration(days: fib));
+        if (!dates.any((d) => d.isAtSameMomentAs(candidate))) {
+           dates.add(candidate);
+        }
+      }
+
+      // Calculate next Fibonacci
+      int next = a + b;
+      a = b;
+      b = next;
+      fib = a;
+      index++;
+    }
+
+    // DOUBLE SECURITY: Remove any dates generated in the past
+    dates.removeWhere((date) => date.isBefore(today));
+
+    // Sort chronologically and deduplicate
+    dates.sort();
+    return dates.map((d) => DateTime(d.year, d.month, d.day)).toSet().toList();
   }
 }

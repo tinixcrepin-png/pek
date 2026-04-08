@@ -1,15 +1,45 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../models/reminder_model.dart';
 
 class ReminderConfigSheet extends StatefulWidget {
   final Reminder? existingReminder;
+  final String? itemId; // Optional: link to a specific item (e.g., ChecklistItem)
+  final Function(Reminder)? onSave;
+  final Function()? onDelete;
 
   const ReminderConfigSheet({
     super.key,
     this.existingReminder,
+    this.itemId,
+    this.onSave,
+    this.onDelete,
   });
+
+  /// Universal static method to show the reminder sheet from anywhere
+  static Future<void> show(BuildContext context, {
+    Reminder? existingReminder,
+    String? itemId,
+    required Function(Reminder) onSave,
+    Function()? onDelete,
+  }) {
+    return showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF1A1A1E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => ReminderConfigSheet(
+        existingReminder: existingReminder,
+        itemId: itemId,
+        onSave: onSave,
+        onDelete: existingReminder != null ? onDelete : null,
+      ),
+    );
+  }
 
   @override
   State<ReminderConfigSheet> createState() => _ReminderConfigSheetState();
@@ -38,6 +68,8 @@ class _ReminderConfigSheetState extends State<ReminderConfigSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final isEdit = widget.existingReminder != null;
+    
     return Container(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
@@ -49,16 +81,29 @@ class _ReminderConfigSheetState extends State<ReminderConfigSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Drag Handle
+              Center(
+                child: Container(
+                  width: 40, height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              
               // Header
               Row(
                 children: [
-                  const Icon(LucideIcons.bell, size: 24),
+                  const Icon(LucideIcons.bell, size: 24, color: Colors.white),
                   const SizedBox(width: 12),
                   Text(
-                    widget.existingReminder == null ? 'Nouveau rappel' : 'Modifier le rappel',
+                    isEdit ? 'Modifier le rappel' : 'Nouveau rappel',
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w600,
+                      color: Colors.white,
                     ),
                   ),
                 ],
@@ -71,6 +116,7 @@ class _ReminderConfigSheetState extends State<ReminderConfigSheet> {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
+                  color: Colors.white70,
                 ),
               ),
               const SizedBox(height: 12),
@@ -93,6 +139,7 @@ class _ReminderConfigSheetState extends State<ReminderConfigSheet> {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
+                  color: Colors.white70,
                 ),
               ),
               const SizedBox(height: 8),
@@ -105,11 +152,15 @@ class _ReminderConfigSheetState extends State<ReminderConfigSheet> {
                       : '${_selectedDate!.day}/${_selectedDate!.month}/${_selectedDate!.year}',
                 ),
                 style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white70,
+                  side: const BorderSide(color: Colors.white24),
                   alignment: Alignment.centerLeft,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 ),
               ),
-              if (_selectedDate != null)
+              if (_selectedDate != null) ...[
+                const SizedBox(height: 8),
+                _buildAppearancePreview(),
                 TextButton.icon(
                   onPressed: () => setState(() => _selectedDate = null),
                   icon: const Icon(LucideIcons.x, size: 16),
@@ -118,6 +169,7 @@ class _ReminderConfigSheetState extends State<ReminderConfigSheet> {
                     foregroundColor: Colors.grey,
                   ),
                 ),
+              ],
               const SizedBox(height: 16),
 
               // Time selection
@@ -126,6 +178,7 @@ class _ReminderConfigSheetState extends State<ReminderConfigSheet> {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
+                  color: Colors.white70,
                 ),
               ),
               const SizedBox(height: 8),
@@ -138,6 +191,8 @@ class _ReminderConfigSheetState extends State<ReminderConfigSheet> {
                       : '${_selectedTime!.hour.toString().padLeft(2, '0')}:${_selectedTime!.minute.toString().padLeft(2, '0')}',
                 ),
                 style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white70,
+                  side: const BorderSide(color: Colors.white24),
                   alignment: Alignment.centerLeft,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 ),
@@ -159,6 +214,11 @@ class _ReminderConfigSheetState extends State<ReminderConfigSheet> {
                   Expanded(
                     child: OutlinedButton(
                       onPressed: () => Navigator.pop(context),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white54,
+                        side: const BorderSide(color: Colors.white24),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
                       child: const Text('Annuler'),
                     ),
                   ),
@@ -166,12 +226,33 @@ class _ReminderConfigSheetState extends State<ReminderConfigSheet> {
                   Expanded(
                     flex: 2,
                     child: FilledButton(
-                      onPressed: _canCreate ? _createReminder : null,
-                      child: Text(widget.existingReminder == null ? 'Créer' : 'Modifier'),
+                      onPressed: _canCreate ? _saveReminder : null,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.blueAccent,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      child: Text(isEdit ? 'Mettre à jour' : 'Créer'),
                     ),
                   ),
                 ],
               ),
+              
+              // Delete button (only for existing reminders)
+              if (isEdit && widget.onDelete != null) ...[
+                const SizedBox(height: 16),
+                TextButton.icon(
+                  onPressed: () {
+                    widget.onDelete!();
+                    Navigator.pop(context);
+                  },
+                  icon: const Icon(LucideIcons.trash2, size: 18, color: Colors.redAccent),
+                  label: const Text('Supprimer le rappel', style: TextStyle(color: Colors.redAccent)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.redAccent,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -186,9 +267,9 @@ class _ReminderConfigSheetState extends State<ReminderConfigSheet> {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
-          color: isSelected ? _getImportanceColor(importance).withOpacity(0.15) : null,
+          color: isSelected ? _getImportanceColor(importance).withOpacity(0.15) : Colors.white.withOpacity(0.05),
           border: Border.all(
-            color: isSelected ? _getImportanceColor(importance) : Colors.grey.withOpacity(0.3),
+            color: isSelected ? _getImportanceColor(importance) : Colors.white24,
             width: isSelected ? 2 : 1,
           ),
           borderRadius: BorderRadius.circular(12),
@@ -205,7 +286,7 @@ class _ReminderConfigSheetState extends State<ReminderConfigSheet> {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                color: isSelected ? _getImportanceColor(importance) : null,
+                color: isSelected ? _getImportanceColor(importance) : Colors.white54,
               ),
             ),
           ],
@@ -248,11 +329,10 @@ class _ReminderConfigSheetState extends State<ReminderConfigSheet> {
   }
 
   bool get _canCreate {
-    // At least date OR time must be set
     return _selectedDate != null || _selectedTime != null;
   }
 
-  void _createReminder() {
+  void _saveReminder() {
     final reminder = Reminder(
       id: widget.existingReminder?.id ?? const Uuid().v4(),
       importance: _importance,
@@ -260,10 +340,48 @@ class _ReminderConfigSheetState extends State<ReminderConfigSheet> {
       time: _selectedTime != null
           ? '${_selectedTime!.hour.toString().padLeft(2, '0')}:${_selectedTime!.minute.toString().padLeft(2, '0')}'
           : null,
-      scheduledAt: null, // Will be calculated by service
+      scheduledAt: null,
       isCompleted: widget.existingReminder?.isCompleted ?? false,
+      itemId: widget.itemId ?? widget.existingReminder?.itemId,
     );
 
-    Navigator.pop(context, reminder);
+    if (widget.onSave != null) {
+      widget.onSave!(reminder);
+      Navigator.pop(context);
+    } else {
+      // Legacy: return via Navigator.pop for backward compatibility
+      Navigator.pop(context, reminder);
+    }
+  }
+
+  Widget _buildAppearancePreview() {
+    if (_selectedDate == null) return const SizedBox.shrink();
+    
+    final dates = Reminder.getScheduledAppearanceDates(_selectedDate!, _importance);
+    final monthFormat = DateFormat('d MMM', 'fr_FR');
+    final dateStrings = dates.map((d) => monthFormat.format(d)).join(', ');
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            "🔮 APPARITIONS PRÉVUES",
+            style: TextStyle(color: Colors.white30, fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: 1),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            dateStrings,
+            style: const TextStyle(color: Colors.white60, fontSize: 12, fontStyle: FontStyle.italic),
+          ),
+        ],
+      ),
+    );
   }
 }

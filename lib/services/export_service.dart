@@ -26,7 +26,7 @@ class ExportService {
       final jsonString = JsonEncoder.withIndent('  ').convert(whttData);
 
       // Filename
-      final title = _getPlainText(block.content);
+      final title = BlockService.getPlainText(block.content);
       final safeTitle = title.replaceAll(RegExp(r'[^\w\s-]'), '').replaceAll(' ', '_');
       final dateStr = DateFormat('yyyyMMdd').format(DateTime.now());
       final filename = '${safeTitle}_$dateStr.whtt';
@@ -58,7 +58,7 @@ class ExportService {
       'formatVersion': 1,
       'exportDate': DateTime.now().toIso8601String(),
       'metadata': {
-        'title': _getPlainText(rootBlock.content),
+        'title': BlockService.getPlainText(rootBlock.content),
         'type': 'idea',
         'createdAt': rootBlock.createdAt.toIso8601String(),
       },
@@ -133,10 +133,10 @@ class ExportService {
       
       // Check for duplicates and modify title if needed
       var content = rootBlockData['content'] as String;
-      final originalTitle = _getPlainText(content);
+      final originalTitle = BlockService.getPlainText(content);
       
       final existingBlocks = _blockService.rootBlocks;
-      final isDuplicate = existingBlocks.any((b) => _getPlainText(b.content) == originalTitle);
+      final isDuplicate = existingBlocks.any((b) => BlockService.getPlainText(b.content) == originalTitle);
       
       if (isDuplicate) {
         final dateFormat = DateFormat('dd/MM HH:mm');
@@ -147,7 +147,7 @@ class ExportService {
         int count = 1;
         String newTitle = "$originalTitle ($count)";
         
-        while (existingBlocks.any((b) => _getPlainText(b.content) == newTitle)) {
+        while (existingBlocks.any((b) => BlockService.getPlainText(b.content) == newTitle)) {
           count++;
           newTitle = "$originalTitle ($count)";
         }
@@ -441,17 +441,5 @@ class ExportService {
     };
   }
 
-  String _getPlainText(String content) {
-    if (content.isEmpty) return 'Sans titre';
-    try {
-      final List<dynamic> json = jsonDecode(content); // dynamic?
-      // Simple extraction
-      for (var op in json) {
-        if (op['insert'] is String) return op['insert'].toString().trim().split('\n').first;
-      }
-      return 'Sans titre';
-    } catch (e) {
-      return content.isEmpty ? 'Sans titre' : content;
-    }
-  }
+  // _getPlainText removed in favor of BlockService.getPlainText
 }

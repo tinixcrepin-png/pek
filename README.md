@@ -1,16 +1,20 @@
-# external_brain
+# Pék : External Brain (Extension Cognitive)
 
-A new Flutter project.
+## 🧠 Vision
+Pék n'est pas une application de notes, c'est une extension du néocortex. 
+L'objectif est de réduire la charge mentale et de transformer l'information en connaissance exploitable.
 
-## Getting Started
+## 🛠 Concepts Clés (Philosophie du Projet)
+- **Zéro Friction :** La capture d'une pensée doit être instantanée (< 2 secondes). Chaque milliseconde de latence est une perte cognitive.
+- **Structure Atomique :** Les informations sont des "atomes" (nœuds) liés entre eux, pas des dossiers rigides.
+- **Souveraineté des Données :** L'utilisateur est le seul maître de son cerveau. Priorité à la performance locale.
+- **Visualisation Mentale :** Interface épurée inspirée du Palais de la Mémoire. L'UI doit aider à la clarté, pas distraire.
 
-This project is a starting point for a Flutter application.
+## 🤖 Directives pour l'IA (Context Rules)
+1. **Minimalisme :** Ne propose jamais de fonctionnalités "sociales" ou de notifications intrusives.
+2. **Performance :** Priorise un code Dart/Flutter asynchrone et optimisé pour la fluidité.
+3. **UX Directe :** Favorise les interactions gestuelles et les raccourcis profonds.
+4. **Architecture :** Préfère une logique modulaire (Clean Architecture) pour permettre l'évolution du "cerveau".
 
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+---
+*Développé par Hemle - Projet en quête de maîtrise.*

@@ -21,13 +21,17 @@ class ChecklistItemAdapter extends TypeAdapter<ChecklistItem> {
       text: fields[1] as String,
       isChecked: fields[2] as bool,
       isDaily: fields[3] == null ? false : fields[3] as bool,
+      recurrenceType: fields[4] as RecurrenceType?,
+      intervalValue: fields[5] as int?,
+      weekDays: (fields[6] as List?)?.cast<int>(),
+      nextOccurrence: fields[7] as DateTime?,
     );
   }
 
   @override
   void write(BinaryWriter writer, ChecklistItem obj) {
     writer
-      ..writeByte(4)
+      ..writeByte(8)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -35,7 +39,15 @@ class ChecklistItemAdapter extends TypeAdapter<ChecklistItem> {
       ..writeByte(2)
       ..write(obj.isChecked)
       ..writeByte(3)
-      ..write(obj.isDaily);
+      ..write(obj.isDaily)
+      ..writeByte(4)
+      ..write(obj.recurrenceType)
+      ..writeByte(5)
+      ..write(obj.intervalValue)
+      ..writeByte(6)
+      ..write(obj.weekDays)
+      ..writeByte(7)
+      ..write(obj.nextOccurrence);
   }
 
   @override
@@ -78,13 +90,17 @@ class BlockAdapter extends TypeAdapter<Block> {
       ideaStatus: fields[16] == null ? 0 : fields[16] as int,
       isActive: fields[17] == null ? true : fields[17] as bool,
       metadata: (fields[18] as Map?)?.cast<String, dynamic>(),
+      isShowcaseActive: fields[19] == null ? false : fields[19] as bool,
+      pinnedAt: fields[20] as DateTime?,
+      folderId: fields[21] as String?,
+      isEncrypted: fields[22] == null ? false : fields[22] as bool,
     );
   }
 
   @override
   void write(BinaryWriter writer, Block obj) {
     writer
-      ..writeByte(18)
+      ..writeByte(22)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -120,7 +136,15 @@ class BlockAdapter extends TypeAdapter<Block> {
       ..writeByte(17)
       ..write(obj.isActive)
       ..writeByte(18)
-      ..write(obj.metadata);
+      ..write(obj.metadata)
+      ..writeByte(19)
+      ..write(obj.isShowcaseActive)
+      ..writeByte(20)
+      ..write(obj.pinnedAt)
+      ..writeByte(21)
+      ..write(obj.folderId)
+      ..writeByte(22)
+      ..write(obj.isEncrypted);
   }
 
   @override
@@ -155,6 +179,8 @@ class BlockTypeAdapter extends TypeAdapter<BlockType> {
         return BlockType.debt;
       case 6:
         return BlockType.appointment;
+      case 7:
+        return BlockType.sample;
       default:
         return BlockType.note;
     }
@@ -184,6 +210,9 @@ class BlockTypeAdapter extends TypeAdapter<BlockType> {
       case BlockType.appointment:
         writer.writeByte(6);
         break;
+      case BlockType.sample:
+        writer.writeByte(7);
+        break;
     }
   }
 
@@ -194,6 +223,55 @@ class BlockTypeAdapter extends TypeAdapter<BlockType> {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is BlockTypeAdapter &&
+          runtimeType == other.runtimeType &&
+          typeId == other.typeId;
+}
+
+class RecurrenceTypeAdapter extends TypeAdapter<RecurrenceType> {
+  @override
+  final int typeId = 10;
+
+  @override
+  RecurrenceType read(BinaryReader reader) {
+    switch (reader.readByte()) {
+      case 0:
+        return RecurrenceType.daily;
+      case 1:
+        return RecurrenceType.interval;
+      case 2:
+        return RecurrenceType.weekly;
+      case 3:
+        return RecurrenceType.monthly;
+      default:
+        return RecurrenceType.daily;
+    }
+  }
+
+  @override
+  void write(BinaryWriter writer, RecurrenceType obj) {
+    switch (obj) {
+      case RecurrenceType.daily:
+        writer.writeByte(0);
+        break;
+      case RecurrenceType.interval:
+        writer.writeByte(1);
+        break;
+      case RecurrenceType.weekly:
+        writer.writeByte(2);
+        break;
+      case RecurrenceType.monthly:
+        writer.writeByte(3);
+        break;
+    }
+  }
+
+  @override
+  int get hashCode => typeId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RecurrenceTypeAdapter &&
           runtimeType == other.runtimeType &&
           typeId == other.typeId;
 }

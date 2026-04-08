@@ -113,7 +113,7 @@ class TrashPage extends StatelessWidget {
           ),
         ),
         title: Text(
-           _getPlainText(block.content),
+           BlockService.getPlainText(block.content),
            style: const TextStyle(fontWeight: FontWeight.w500),
            maxLines: 1, 
            overflow: TextOverflow.ellipsis,
@@ -145,20 +145,7 @@ class TrashPage extends StatelessWidget {
     );
   }
 
-  String _getPlainText(String content) {
-    if (content.isEmpty) return 'Sans titre';
-    try {
-      final List<dynamic> json = jsonDecode(content);
-      for (var op in json) {
-        if (op['insert'] is String) {
-          return op['insert'].toString().trim().replaceAll('\n', ' ');
-        }
-      }
-    } catch (_) {
-      return content;
-    }
-    return 'Sans titre';
-  }
+  // _getPlainText removed in favor of BlockService.getPlainText
 
   String _formatDate(DateTime? dt) {
     if (dt == null) return "-";

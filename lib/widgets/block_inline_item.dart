@@ -45,7 +45,7 @@ class _BlockInlineItemState extends State<BlockInlineItem> {
 
   @override
   Widget build(BuildContext context) {
-    final textContent = _getPlainText(widget.block.content);
+    final textContent = BlockService.getPlainText(widget.block.content);
     final hasChildren = widget.block.childrenIds.isNotEmpty;
     final isHeading = widget.block.type == BlockType.heading;
     final isQuote = widget.block.type == BlockType.quote;
@@ -150,20 +150,5 @@ class _BlockInlineItemState extends State<BlockInlineItem> {
     }
   }
 
-  String _getPlainText(String content) {
-    if (content.isEmpty) return '';
-    try {
-      final List<dynamic> json = jsonDecode(content);
-      final buffer = StringBuffer();
-      for (var op in json) {
-        if (op['insert'] is String) {
-          buffer.write(op['insert']);
-        }
-      }
-      final text = buffer.toString().trim();
-      return text;
-    } catch (e) {
-      return content;
-    }
-  }
+  // _getPlainText removed in favor of BlockService.getPlainText
 }

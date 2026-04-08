@@ -1,0 +1,1490 @@
+=======================
+METHOD: getPlainText
+--in lib\pages\block_page.dart:
+  }
+
+  // _getPlainText removed in favor of BlockService.getPlainText
+
+  void _copyAllContent(BuildContext context, model.Block block, List<model.Block> children) {
+---
+--in lib\pages\block_page.dart:
+  void _copyAllContent(BuildContext context, model.Block block, List<model.Block> children) {
+    final StringBuffer buffer = StringBuffer();
+    buffer.writeln(BlockService.getPlainText(block.content));
+    for (final child in children) {
+      if (!child.isDeleted) {
+---
+--in lib\pages\block_page.dart:
+    for (final child in children) {
+      if (!child.isDeleted) {
+        buffer.writeln(BlockService.getPlainText(child.content));
+      }
+    }
+---
+--in lib\pages\block_page.dart:
+
+    // Check root block first
+    if (_block != null && BlockService.getPlainText(_block!.content).toLowerCase().contains(lowerCaseQuery)) {
+      firstMatchIndex = 0; // Root block is the first item in the list conceptually
+    } else {
+---
+--in lib\pages\block_page.dart:
+      // Check children
+      for (int i = 0; i < children.length; i++) {
+        if (BlockService.getPlainText(children[i].content).toLowerCase().contains(lowerCaseQuery)) {
+          firstMatchIndex = i + 1; // +1 because root block is index 0
+          break;
+---
+--in lib\pages\block_page.dart:
+                builder: (context, snapshot) {
+                  if (snapshot.hasData && snapshot.data != null) {
+                    final parentTitle = BlockService.getPlainText(snapshot.data!.content);
+                    return GestureDetector(
+                      onTap: () {
+---
+--in lib\pages\block_page.dart:
+              )
+            : Text( 
+                BlockService.getPlainText(safeBlock.content),
+                style: TextStyle(fontWeight: FontWeight.bold, color: accentColor),
+              )),
+---
+--in lib\pages\block_page.dart:
+                                final child = visibleChildren[index - 1];
+                                final isHighlighted = _searchQuery.isNotEmpty && 
+                                    BlockService.getPlainText(child.content).toLowerCase().contains(_searchQuery.toLowerCase());
+                                final bool isDragging = _draggingIndex == index;
+
+---
+--in lib\pages\home_page.dart:
+
+  // Helper to extract plain text from block content (JSON)
+  // _getPlainText removed in favor of BlockService.getPlainText
+
+  // Settings Dialog
+---
+--in lib\pages\home_page.dart:
+                                           Expanded(
+                                             child: Text(
+                                               BlockService.getPlainText(block.content),
+                                               style: const TextStyle(
+                                                 fontSize: 14, 
+---
+--in lib\pages\trash_page.dart:
+        ),
+        title: Text(
+           BlockService.getPlainText(block.content),
+           style: const TextStyle(fontWeight: FontWeight.w500),
+           maxLines: 1, 
+---
+--in lib\pages\trash_page.dart:
+  }
+
+  // _getPlainText removed in favor of BlockService.getPlainText
+
+  String _formatDate(DateTime? dt) {
+---
+--in lib\services\export_service.dart:
+
+      // Filename
+      final title = BlockService.getPlainText(block.content);
+      final safeTitle = title.replaceAll(RegExp(r'[^\w\s-]'), '').replaceAll(' ', '_');
+      final dateStr = DateFormat('yyyyMMdd').format(DateTime.now());
+---
+--in lib\services\export_service.dart:
+      'exportDate': DateTime.now().toIso8601String(),
+      'metadata': {
+        'title': BlockService.getPlainText(rootBlock.content),
+        'type': 'idea',
+        'createdAt': rootBlock.createdAt.toIso8601String(),
+---
+--in lib\services\export_service.dart:
+      // Check for duplicates and modify title if needed
+      var content = rootBlockData['content'] as String;
+      final originalTitle = BlockService.getPlainText(content);
+      
+      final existingBlocks = _blockService.rootBlocks;
+---
+--in lib\services\export_service.dart:
+      
+      final existingBlocks = _blockService.rootBlocks;
+      final isDuplicate = existingBlocks.any((b) => BlockService.getPlainText(b.content) == originalTitle);
+      
+      if (isDuplicate) {
+---
+--in lib\services\export_service.dart:
+        String newTitle = "$originalTitle ($count)";
+        
+        while (existingBlocks.any((b) => BlockService.getPlainText(b.content) == newTitle)) {
+          count++;
+          newTitle = "$originalTitle ($count)";
+---
+--in lib\services\export_service.dart:
+  }
+
+  // _getPlainText removed in favor of BlockService.getPlainText
+}
+---
+--in lib\widgets\appointment_tile.dart:
+    final String address = meta['address']?.toString() ?? '';
+    final String notes = meta['notes']?.toString() ?? '';
+    final String plainTitle = BlockService.getPlainText(widget.block.content);
+
+    // 2. Determine State & Color
+---
+--in lib\widgets\appointment_tile.dart:
+  }
+
+  // _getPlainText removed in favor of BlockService.getPlainText
+}
+---
+--in lib\widgets\block_card.dart:
+  @override
+  Widget build(BuildContext context) {
+    final textContent = BlockService.getPlainText(block.content);
+    final hasChildren = block.childrenIds.isNotEmpty;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+---
+--in lib\widgets\block_card.dart:
+  }
+
+  // _getPlainText removed in favor of BlockService.getPlainText
+
+  Widget _buildSnippet(String snippet, String? query, BuildContext context) {
+---
+--in lib\widgets\block_content_widget.dart:
+  Widget build(BuildContext context) {
+    super.build(context); // Required by AutomaticKeepAliveClientMixin
+    final textContent = BlockService.getPlainText(widget.block.content);
+    final isHeading = widget.block.type == BlockType.heading;
+    final isQuote = widget.block.type == BlockType.quote;
+---
+--in lib\widgets\block_content_widget.dart:
+  }
+
+  // _getPlainText removed in favor of BlockService.getPlainText
+
+  List<Reminder> _parseReminders(String remindersJson) {
+---
+--in lib\widgets\block_inline_item.dart:
+  @override
+  Widget build(BuildContext context) {
+    final textContent = BlockService.getPlainText(widget.block.content);
+    final hasChildren = widget.block.childrenIds.isNotEmpty;
+    final isHeading = widget.block.type == BlockType.heading;
+---
+--in lib\widgets\block_inline_item.dart:
+  }
+
+  // _getPlainText removed in favor of BlockService.getPlainText
+}
+---
+--in lib\widgets\block_outliner_item.dart:
+  );
+}
+  // _getPlainText removed as it's not needed here anymore
+}
+---
+--in lib\widgets\green_dot_menu.dart:
+              onTap: () {
+                 Future.delayed(Duration.zero, () async { 
+                    final text = BlockService.getPlainText(block.content);
+                    await Clipboard.setData(ClipboardData(text: text));
+                    if (context.mounted) {
+---
+--in lib\widgets\green_dot_menu.dart:
+
+  // Helpers copied/adapted from BlockContentWidget
+  // _getPlainText removed in favor of BlockService.getPlainText
+
+  void _showMoveToFolderDialog(BuildContext context) {
+---
+--in lib\widgets\idea_playlist_item.dart:
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textContent = BlockService.getPlainText(block.content);
+    
+    // Status config
+---
+--in lib\widgets\idea_playlist_item.dart:
+              onTap: () async {
+                Navigator.pop(sheetCtx);
+                final text = BlockService.getPlainText(block.content);
+                await Clipboard.setData(ClipboardData(text: text));
+                if (context.mounted) {
+---
+--in lib\widgets\idea_playlist_item.dart:
+  }
+
+  // _getPlainText removed in favor of BlockService.getPlainText
+
+  _StatusConfig _getStatusConfig(int status) {
+---
+=======================
+METHOD: createIdeaFolder
+--in lib\pages\block_page.dart:
+              final title = titleController.text.trim();
+              if (title.isNotEmpty) {
+                context.read<BlockService>().createIdeaFolder(title);
+              }
+              Navigator.pop(ctx);
+---
+--in lib\pages\folder_detail_screen.dart:
+            onSubmitted: (_) {
+               if (newFolderName.trim().isNotEmpty) {
+                 context.read<BlockService>().createIdeaFolder(newFolderName.trim(), parentFolderId: widget.folder.id);
+                 Navigator.pop(context);
+               }
+---
+--in lib\pages\folder_detail_screen.dart:
+              onPressed: () {
+                if (newFolderName.trim().isNotEmpty) {
+                  context.read<BlockService>().createIdeaFolder(newFolderName.trim(), parentFolderId: widget.folder.id);
+                  Navigator.pop(context);
+                }
+---
+--in lib\pages\home_page.dart:
+              final title = titleController.text.trim();
+              if (title.isNotEmpty) {
+                context.read<BlockService>().createIdeaFolder(title);
+              }
+              Navigator.pop(ctx);
+---
+--in lib\widgets\green_dot_menu.dart:
+                final name = ctrl.text.trim();
+                if (name.isNotEmpty) {
+                  final newFolder = await context.read<BlockService>().createIdeaFolder(name);
+                  if (context.mounted) {
+                    context.read<BlockService>().updateBlock(block.copyWith(folderId: newFolder.id));
+---
+=======================
+METHOD: getBlockSync
+--in lib\pages\block_page.dart:
+                                  String? encryptionKey;
+                                  if (child.parentId != null && child.parentId!.isNotEmpty && child.parentId != 'root') {
+                                    final parent = _blockService.getBlockSync(child.parentId!);
+                                    if (parent != null && parent.folderId != null) {
+                                      // Try to get the folder - this would need access to foldersBox
+---
+--in lib\widgets\showcase\rdv_immersion.dart:
+    
+    final blockService = context.read<BlockService>();
+    final block = blockService.getBlockSync(event.blockId!);
+    if (block == null) return;
+
+---
+--in lib\widgets\showcase\showcase_widgets.dart:
+    
+    final blockService = context.read<BlockService>();
+    final block = blockService.getBlockSync(event.blockId!);
+    if (block == null) return;
+
+---
+=======================
+METHOD: foldersBox
+--in lib\pages\block_page.dart:
+                                    final parent = _blockService.getBlockSync(child.parentId!);
+                                    if (parent != null && parent.folderId != null) {
+                                      // Try to get the folder - this would need access to foldersBox
+                                      // For now, we'll pass null and let the widget handle it
+                                    }
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+  void _onScreenOpen() {
+    final blockService = context.read<BlockService>();
+    final folder = blockService.foldersBox.get(widget.folder.id) ?? widget.folder;
+
+    // If biometrics disabled → go directly to PIN
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+      } else {
+        // Biometric failed or was cancelled — if validated, keep folder closed entirely
+        final folder = context.read<BlockService>().foldersBox.get(widget.folder.id);
+        if (folder?.isValidated == true) {
+          if (mounted) Navigator.of(context).pop(); // Stay locked
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+      debugPrint("Biometric error: $e");
+      // On error during pre-validation, fall back to PIN; post-validation, stay closed
+      final folder = context.read<BlockService>().foldersBox.get(widget.folder.id);
+      if (folder?.isValidated == true) {
+        if (mounted) Navigator.of(context).pop();
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+
+  Future<void> _migrateIfNeeded(String password, BlockService blockService) async {
+    final folder = blockService.foldersBox.get(widget.folder.id);
+    if (folder == null || folder.encryptedMasterKeyByPin != null) return;
+    if (folder.cryptoSalt == null) return;
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+    final oldKey = CryptoUtils.deriveKey(password, folder.cryptoSalt!);
+    final encByPin = CryptoUtils.encryptMasterKey(oldKey, password, folder.cryptoSalt!);
+    await blockService.foldersBox.put(folder.id, folder.copyWith(encryptedMasterKeyByPin: encByPin));
+    blockService.unlockFolder(folder.id, password);
+  }
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+              final graceSuccess = blockService.unlockFolderByGrace(widget.folder.id);
+              final masterKey = graceSuccess ? blockService.getUnlockedMasterKey(widget.folder.id) : null;
+              final folder = blockService.foldersBox.get(widget.folder.id);
+
+              if (folder != null && folder.cryptoSalt != null && masterKey != null) {
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+                final newHash = CryptoUtils.hashSecret(c1.text, folder.cryptoSalt!);
+                final newEncPin = CryptoUtils.encryptMasterKey(masterKey, c1.text, folder.cryptoSalt!);
+                await blockService.foldersBox.put(folder.id, folder.copyWith(
+                  passwordHash: newHash,
+                  encryptedMasterKeyByPin: newEncPin,
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+    final words = _wordsController.text.trim();
+    final blockService = context.read<BlockService>();
+    final folder = blockService.foldersBox.get(widget.folder.id) ?? widget.folder;
+    if (folder.cryptoSalt == null) return;
+
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+              }
+              final blockService = context.read<BlockService>();
+              final folder = blockService.foldersBox.get(widget.folder.id);
+              final masterKey = blockService.getUnlockedMasterKey(widget.folder.id);
+              if (folder != null && folder.cryptoSalt != null && masterKey != null) {
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+                final newHash = CryptoUtils.hashSecret(c1.text, folder.cryptoSalt!);
+                final newEncPin = CryptoUtils.encryptMasterKey(masterKey, c1.text, folder.cryptoSalt!);
+                await blockService.foldersBox.put(folder.id, folder.copyWith(
+                  passwordHash: newHash, encryptedMasterKeyByPin: newEncPin,
+                ));
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+  Widget build(BuildContext context) {
+    final blockService = context.watch<BlockService>();
+    final folder = blockService.foldersBox.get(widget.folder.id) ?? widget.folder;
+    final requiresValidation = blockService.requireManualValidation(folder.id);
+    final isGrace = blockService.isInGracePeriod(folder.id);
+---
+--in lib\widgets\secure_folder_settings_sheet.dart:
+    if (!success) return;
+
+    final currentFolder = blockService.foldersBox.get(widget.folder.id);
+    if (currentFolder != null) {
+      final updated = currentFolder.copyWith(isBiometricEnabled: value);
+---
+--in lib\widgets\secure_folder_settings_sheet.dart:
+    if (currentFolder != null) {
+      final updated = currentFolder.copyWith(isBiometricEnabled: value);
+      await blockService.foldersBox.put(updated.id, updated);
+      setState(() {
+        _useBiometrics = value;
+---
+--in lib\widgets\secure_folder_settings_sheet.dart:
+
+    final blockService = context.read<BlockService>();
+    final currentFolder = blockService.foldersBox.get(widget.folder.id);
+    final masterKey = blockService.getUnlockedMasterKey(widget.folder.id);
+    
+---
+--in lib\widgets\secure_folder_settings_sheet.dart:
+        encryptedMasterKeyByWords: encryptedMasterKeyByWords
+      );
+      await blockService.foldersBox.put(updated.id, updated);
+      
+      if (!mounted) return;
+---
+--in lib\widgets\secure_folder_settings_sheet.dart:
+                }
+                final blockService = context.read<BlockService>();
+                final folder = blockService.foldersBox.get(widget.folder.id);
+                if (folder == null || folder.cryptoSalt == null) return;
+                
+---
+--in lib\widgets\secure_folder_settings_sheet.dart:
+     }
+
+     final currentFolder = blockService.foldersBox.get(widget.folder.id);
+     if (currentFolder != null && currentFolder.cryptoSalt != null) {
+        final newHash = CryptoUtils.hashSecret(newPassword, currentFolder.cryptoSalt!);
+---
+--in lib\widgets\secure_folder_settings_sheet.dart:
+        );
+        
+        await blockService.foldersBox.put(updatedFolder.id, updatedFolder);
+     }
+     
+---
+--in lib\widgets\secure_folder_settings_sheet.dart:
+          Builder(builder: (ctx) {
+            final blockService = context.read<BlockService>();
+            final latestFolder = blockService.foldersBox.get(widget.folder.id);
+            if (latestFolder == null || latestFolder.isValidated) return const SizedBox.shrink();
+            return Column(children: [
+---
+--in lib\widgets\secure_folder_setup_sheet.dart:
+
+    // Load current folder
+    final currentFolder = blockService.foldersBox.get(widget.folder.id);
+    if (currentFolder == null) return;
+
+---
+--in lib\widgets\secure_folder_setup_sheet.dart:
+
+    // Save and unlock immediately
+    await blockService.foldersBox.put(updatedFolder.id, updatedFolder);
+    blockService.unlockFolder(updatedFolder.id, password);
+    
+---
+=======================
+METHOD: createSample
+--in lib\pages\block_page.dart:
+                    if (path != null) {
+                      try {
+                        await context.read<BlockService>().createSample(
+                          filePaths: [path],
+                          mediaType: 'audio',
+---
+--in lib\pages\block_page.dart:
+                          parentId: parentId,
+                        );
+                        // createSample gère déjà la suppression du fichier temporaire
+                        if (mounted) await _loadData();
+                      } on FolderLockedException {
+---
+--in lib\pages\block_page.dart:
+      if (images.isNotEmpty && mounted) {
+        final filePaths = images.map((img) => img.path).toList();
+        print('[IMAGE] Appel createSample avec ${filePaths.length} fichier(s)...');
+        
+        await context.read<BlockService>().createSample(
+---
+--in lib\pages\block_page.dart:
+        print('[IMAGE] Appel createSample avec ${filePaths.length} fichier(s)...');
+        
+        await context.read<BlockService>().createSample(
+          filePaths: filePaths,
+          mediaType: 'image',
+---
+--in lib\pages\block_page.dart:
+        );
+        
+        print('[IMAGE] createSample terminé — rechargement UI...');
+        if (mounted) {
+          await _loadData();
+---
+--in lib\pages\block_page.dart:
+        print('[AUDIO] Fichier sélectionné par l\'utilisateur: $audioPath');
+        if (audioPath != null) {
+          print('[AUDIO] Appel createSample...');
+          await context.read<BlockService>().createSample(
+            filePaths: [audioPath],
+---
+--in lib\pages\block_page.dart:
+        if (audioPath != null) {
+          print('[AUDIO] Appel createSample...');
+          await context.read<BlockService>().createSample(
+            filePaths: [audioPath],
+            mediaType: 'audio',
+---
+--in lib\pages\block_page.dart:
+            parentId: parentId,
+          );
+          print('[AUDIO] createSample terminé — rechargement UI...');
+          if (mounted) {
+            await _loadData();
+---
+--in lib\widgets\media_add_menu.dart:
+        final filePaths = images.map((img) => img.path).toList();
+
+        await context.read<BlockService>().createSample(
+          filePaths: filePaths,
+          mediaType: 'image',
+---
+--in lib\widgets\media_add_menu.dart:
+        final audioPath = result.files.first.path;
+        if (audioPath != null) {
+          await context.read<BlockService>().createSample(
+            filePaths: [audioPath],
+            mediaType: 'audio',
+---
+=======================
+METHOD: box
+--in lib\pages\block_page.dart:
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Theme.of(context).dividerColor.withOpacity(0.1)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+---
+--in lib\pages\folder_detail_screen.dart:
+    ).copyWith(folderId: widget.folder.id);
+
+    await blockService.box.put(newBlock.id, newBlock);
+
+    // Also append to root blocks list manually to ensure it shows up there (rootBlocks is a computed property though)
+---
+--in lib\pages\folder_detail_screen.dart:
+
+    // Also append to root blocks list manually to ensure it shows up there (rootBlocks is a computed property though)
+    final rootBlock = blockService.box.get('root');
+    if (rootBlock != null) {
+      final updatedChildren = List<String>.from(rootBlock.childrenIds)..add(newBlock.id);
+---
+--in lib\pages\folder_detail_screen.dart:
+    if (rootBlock != null) {
+      final updatedChildren = List<String>.from(rootBlock.childrenIds)..add(newBlock.id);
+      await blockService.box.put('root', rootBlock.copyWith(childrenIds: updatedChildren));
+    }
+    
+---
+--in lib\pages\home_page.dart:
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(16),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(0.6 * animation.value),
+---
+--in lib\pages\home_page.dart:
+                           color: Theme.of(context).dividerColor.withOpacity(0.4),
+                         ),
+                         boxShadow: [
+                           BoxShadow(
+                             color: Colors.black.withOpacity(0.04),
+---
+--in lib\pages\home_page.dart:
+    if (block.accentColor == 0xFFE040FB) return LucideIcons.calendar;
+    if (block.accentColor == 0xFFFFC107) return LucideIcons.lightbulb;
+    return LucideIcons.box;
+  }
+
+---
+--in lib\pages\home_page.dart:
+     } catch (_) {}
+
+     IconData icon = LucideIcons.box;
+     if (block.accentColor == 0xFFFFAB40) icon = LucideIcons.shoppingCart;
+     else if (block.accentColor == 0xFF448AFF) icon = LucideIcons.checkSquare;
+---
+--in lib\pages\home_page.dart:
+                       borderRadius: BorderRadius.circular(24),
+                       border: border,
+                       boxShadow: shadows,
+                     ),
+                     alignment: Alignment.center,
+---
+--in lib\pages\idea_detail_page.dart:
+                   color: isActive ? Colors.amber : Colors.white10,
+                   shape: BoxShape.circle,
+                   boxShadow: isActive ? [BoxShadow(color: Colors.amber.withOpacity(0.5), blurRadius: 4)] : [],
+                ),
+             ),
+---
+--in lib\utils\word_list.dart:
+    "bougie", "bouillir", "boulanger", "boule", "boulevard", "bouleverser", "boulon", "bouquet", "bourbier",
+    "bourdon", "bourgade", "bourgeois", "bourrasque", "bourreau", "bourse", "bousculer", "boussole", "bout",
+    "boutique", "bouton", "bovidé", "boxe", "boyau", "bracelet", "braconnier", "brader", "brailler",
+    "braise", "brancard", "branche", "brandir", "branler", "braquer", "bras", "bravoure", "break",
+    "brebis", "brèche", "bref", "bretelle", "breuvage", "brevet", "bribe", "bricoler", "bride",
+---
+--in lib\widgets\audio_recorder_toolbar.dart:
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: Colors.white10),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.3),
+---
+--in lib\widgets\block_inline_item.dart:
+                    const SizedBox(width: 28), // Indent equivalent
+
+                // Bullet / Checkbox
+                GestureDetector(
+                   onTap: () {
+---
+--in lib\widgets\finance_item_tile.dart:
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: isDark ? [] : [
+          BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))
+        ],
+---
+--in lib\widgets\folder_list_item.dart:
+                    color: Colors.green.shade400,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.green.withOpacity(0.3),
+---
+--in lib\widgets\global_bottom_input_field.dart:
+      decoration: BoxDecoration(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+---
+--in lib\widgets\idea_playlist_item.dart:
+                            color: Colors.green.shade400,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.green.withOpacity(0.3),
+---
+--in lib\widgets\modules\checklist_module_widget.dart:
+        : gripWidget;
+
+    // ZONE B: Checkbox + TextField inline
+    final accentCol = widget.accentColor != null ? Color(widget.accentColor!) : const Color(0xFF00C853);
+
+---
+--in lib\widgets\modules\checklist_module_widget.dart:
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        // Checkbox
+        GestureDetector(
+          onTap: () => context.read<BlockService>().toggleChecklistItem(widget.blockId, item.id),
+---
+--in lib\widgets\pensee_options_menu.dart:
+          color: Colors.green.shade400,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.green.withOpacity(0.3),
+---
+--in lib\widgets\pro_audio_player.dart:
+            color: Colors.purple.withOpacity(0.15),
+            border: Border.all(color: Colors.purple.withOpacity(0.4), width: 1),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.purple.withOpacity(0.1),
+---
+--in lib\widgets\pro_audio_player.dart:
+                  shape: BoxShape.circle,
+                  color: isLoading ? Colors.grey : Colors.purple,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.purple.withOpacity(0.5),
+---
+--in lib\widgets\sample_item.dart:
+                  color: Colors.purple.withOpacity(0.15),
+                  border: Border.all(color: Colors.purple.withOpacity(0.4), width: 1),
+                  boxShadow: [BoxShadow(color: Colors.purple.withOpacity(0.1), blurRadius: 30, offset: const Offset(0, 10))],
+                ),
+                child: Center(
+---
+--in lib\widgets\sample_item.dart:
+                        shape: BoxShape.circle,
+                        color: isLoading ? Colors.grey : Colors.purple,
+                        boxShadow: [BoxShadow(color: Colors.purple.withOpacity(0.5), blurRadius: 16, offset: const Offset(0, 4))],
+                      ),
+                      child: Icon(_isPlaying ? LucideIcons.pause : LucideIcons.play, color: Colors.white, size: 36),
+---
+--in lib\widgets\showcase\mental_dashboard.dart:
+                   width: 1.5,
+                ),
+                boxShadow: isActive ? [
+                   BoxShadow(color: accentColor.withOpacity(0.3), blurRadius: 8, spreadRadius: -2)
+                ] : [],
+---
+--in lib\widgets\showcase\mental_dashboard.dart:
+     
+     if (block.checklist != null && block.checklist!.isNotEmpty) return LucideIcons.checkSquare;
+     return LucideIcons.box;
+  }
+}
+---
+--in lib\widgets\showcase\mental_dashboard.dart:
+                                 color: Colors.cyanAccent,
+                                 shape: BoxShape.circle,
+                                 boxShadow: [BoxShadow(color: Colors.cyanAccent, blurRadius: 4)],
+                              ),
+                           )
+---
+--in lib\widgets\showcase\shopping_immersion.dart:
+  Widget build(BuildContext context) {
+    final blockService = context.watch<BlockService>();
+    final block = blockService.box.get(widget.blockId);
+
+    if (block == null) return const Scaffold(backgroundColor: Colors.black);
+---
+--in lib\widgets\showcase\shopping_immersion.dart:
+                 width: double.infinity,
+                 padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 24),
+                 color: Colors.transparent, // Hitbox
+                 child: Row(
+                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
+---
+--in lib\widgets\showcase\shopping_immersion.dart:
+     // Optimistic update handled by local state re-render on notifyListeners
+     final newBlock = block.copyWith(checklist: newChecklist);
+     // Use public API instead of accessing box/protected members directly
+     service.saveBlock(newBlock);
+  }
+---
+--in lib\widgets\showcase\showcase_widgets.dart:
+    return GlassTile(
+      child: Center(
+         child: Icon(LucideIcons.box, color: Colors.white10),
+      ),
+    );
+---
+=======================
+METHOD: searchOmni
+--in lib\pages\folder_detail_screen.dart:
+        pensees = allPensees;
+    } else {
+        pensees = blockService.searchOmni(_searchQuery, allPensees);
+    }
+
+---
+--in lib\pages\home_page.dart:
+                } else {
+                  // Omni-Search results + Matching Folders
+                  final searchMaps = context.read<BlockService>().searchOmni(_searchQuery, visibleUserBlocks);
+                  // Folders don't have "scores" in the same way, we just put matching folders at the top for now
+                  // or sort them by pin if needed. Let's just prepend matching folders and sort the whole thing by pin.
+---
+=======================
+METHOD: getIdeaFolders
+--in lib\pages\folder_detail_screen.dart:
+    }
+
+    final allSubFolders = blockService.getIdeaFolders()
+        .where((f) => f.parentFolderId == widget.folder.id)
+        .toList();
+---
+--in lib\pages\home_page.dart:
+
+  void _showMoveToFolderDialog(BuildContext context, model.Block block) {
+       final folders = context.read<BlockService>().getIdeaFolders();
+       
+       showModalBottomSheet(
+---
+--in lib\pages\home_page.dart:
+            child: Builder(
+              builder: (context) {
+                final allFolders = context.watch<BlockService>().getIdeaFolders();
+                
+                // Filter folders if searching, and STRICTLY filter out sub-folders for the root view
+---
+--in lib\widgets\green_dot_menu.dart:
+        // Use a StatefulBuilder if we want to update the list, or better, just rely on context.watch using a surrounding widget.
+        // For simplicity, dialog is rebuilt when closed/reopened.
+        final folders = ctx.watch<BlockService>().getIdeaFolders();
+        return SafeArea(
+          child: Padding(
+---
+--in lib\widgets\pensee_options_menu.dart:
+
+  void _showMoveToFolderDialog(BuildContext context, Block block) {
+       final folders = context.read<BlockService>().getIdeaFolders();
+       
+       showModalBottomSheet(
+---
+=======================
+METHOD: getOrganicRootChildren
+--in lib\pages\home_page.dart:
+                if (_searchQuery.isEmpty) {
+                  // Organic Sort: Fetch directly from BlockService which maintains root.childrenIds order
+                  finalResults = context.watch<BlockService>().getOrganicRootChildren();
+                } else {
+                  // Omni-Search results + Matching Folders
+---
+=======================
+METHOD: reorderRootOrganic
+--in lib\pages\home_page.dart:
+                        if (isMovedPinned) {
+                           // For now, ignore reordering pinned items among themselves if it's too complex,
+                           // but actually, reorderRootOrganic handles their exact positions in the DB.
+                           // Their visual pinning will override their DB order, so we prevent dragging pinned items to avoid confusion.
+                           return; 
+---
+--in lib\pages\home_page.dart:
+                        }
+
+                        context.read<BlockService>().reorderRootOrganic(movedId, targetId, placeAfter);
+                      },
+                      itemBuilder: (context, index) {
+---
+=======================
+METHOD: toggleShowcase
+--in lib\pages\home_page.dart:
+                                    child: InkWell(
+                                      onTap: () {
+                                         context.read<BlockService>().toggleShowcase(block.id);
+                                         HapticFeedback.selectionClick();
+                                      },
+---
+--in lib\widgets\showcase\mental_dashboard.dart:
+       child: GestureDetector(
+          onTap: () {
+             service.toggleShowcase(block.id);
+             HapticFeedback.lightImpact();
+          },
+---
+=======================
+METHOD: updateIdeaStatus
+--in lib\pages\idea_detail_page.dart:
+          setState(() {
+             _currentBlock = _currentBlock.copyWith(ideaStatus: status);
+             context.read<BlockService>().updateIdeaStatus(_currentBlock.id, status);
+          });
+       },
+---
+=======================
+METHOD: cleanText
+--in lib\pages\rdv_form_page.dart:
+    final data = widget.existingRdv?.metadata ?? {};
+    
+    _titleController = TextEditingController(text: widget.existingRdv != null ? blockService.cleanText(widget.existingRdv!.content) : '');
+    _addressController = TextEditingController(text: data['address'] ?? '');
+    _notesController = TextEditingController(text: data['notes'] ?? '');
+---
+--in lib\widgets\showcase\showcase_widgets.dart:
+      builder: (ctx) => AddAppointmentDialog(
+        initialData: {
+          'title': blockService.cleanText(block.content),
+          'date': date,
+          'address': block.metadata?['address'],
+---
+=======================
+METHOD: requireManualValidation
+--in lib\pages\secure_folder_unlock_screen.dart:
+
+    // If J+1 pending: biometrics blocked, go directly to PIN with warning
+    if (blockService.requireManualValidation(folder.id)) {
+      setState(() => _stage = UnlockStage.pin);
+      return;
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+      if (!mounted) return;
+
+      final requiresValidation = blockService.requireManualValidation(widget.folder.id);
+
+      bool success;
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+    final blockService = context.watch<BlockService>();
+    final folder = blockService.foldersBox.get(widget.folder.id) ?? widget.folder;
+    final requiresValidation = blockService.requireManualValidation(folder.id);
+    final isGrace = blockService.isInGracePeriod(folder.id);
+
+---
+=======================
+METHOD: isInGracePeriod
+--in lib\pages\secure_folder_unlock_screen.dart:
+        final blockService = context.read<BlockService>();
+        // Grace period: biometric alone = access (DEK decrypted via grace key)
+        if (blockService.isInGracePeriod(widget.folder.id)) {
+          final success = blockService.unlockFolderByGrace(widget.folder.id);
+          if (success) {
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+    final folder = blockService.foldersBox.get(widget.folder.id) ?? widget.folder;
+    final requiresValidation = blockService.requireManualValidation(folder.id);
+    final isGrace = blockService.isInGracePeriod(folder.id);
+
+    return Scaffold(
+---
+=======================
+METHOD: lockFolder
+--in lib\pages\secure_folder_unlock_screen.dart:
+        // Grace period: biometric alone = access (DEK decrypted via grace key)
+        if (blockService.isInGracePeriod(widget.folder.id)) {
+          final success = blockService.unlockFolderByGrace(widget.folder.id);
+          if (success) {
+            _navigateToFolder(showGraceDialog: true);
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+        }
+      } else {
+        success = blockService.unlockFolder(widget.folder.id, pin);
+        if (success) {
+          // If in grace period but user chose to enter PIN, auto-migrate
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+    final encByPin = CryptoUtils.encryptMasterKey(oldKey, password, folder.cryptoSalt!);
+    await blockService.foldersBox.put(folder.id, folder.copyWith(encryptedMasterKeyByPin: encByPin));
+    blockService.unlockFolder(folder.id, password);
+  }
+
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+              final blockService = context.read<BlockService>();
+              // We need the master key — unlock via grace key first (bio was just done)
+              final graceSuccess = blockService.unlockFolderByGrace(widget.folder.id);
+              final masterKey = graceSuccess ? blockService.getUnlockedMasterKey(widget.folder.id) : null;
+              final folder = blockService.foldersBox.get(widget.folder.id);
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+      // Biometric passed → unlock via grace key (DEK accessible)
+      final blockService = context.read<BlockService>();
+      final graceSuccess = blockService.unlockFolderByGrace(widget.folder.id);
+      final masterKey = graceSuccess ? blockService.getUnlockedMasterKey(widget.folder.id) : null;
+
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+    Future.delayed(const Duration(milliseconds: 80), () {
+      if (!mounted) return;
+      final success = blockService.unlockFolderWithWords(folder.id, words);
+      setState(() => _isLoading = false);
+      if (success) {
+---
+--in lib\widgets\folder_list_item.dart:
+                     SecureFolderSetupSheet.show(context, folder);
+                  } else if (value == 'lock') {
+                     context.read<BlockService>().lockFolder(folder.id);
+                     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Dossier verrouillé")));
+                  }
+---
+--in lib\widgets\secure_folder_setup_sheet.dart:
+    // Save and unlock immediately
+    await blockService.foldersBox.put(updatedFolder.id, updatedFolder);
+    blockService.unlockFolder(updatedFolder.id, password);
+    
+    // Convert existing notes to encrypted ones
+---
+=======================
+METHOD: unlockFolder
+--in lib\pages\secure_folder_unlock_screen.dart:
+        // Grace period: biometric alone = access (DEK decrypted via grace key)
+        if (blockService.isInGracePeriod(widget.folder.id)) {
+          final success = blockService.unlockFolderByGrace(widget.folder.id);
+          if (success) {
+            _navigateToFolder(showGraceDialog: true);
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+        }
+      } else {
+        success = blockService.unlockFolder(widget.folder.id, pin);
+        if (success) {
+          // If in grace period but user chose to enter PIN, auto-migrate
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+    final encByPin = CryptoUtils.encryptMasterKey(oldKey, password, folder.cryptoSalt!);
+    await blockService.foldersBox.put(folder.id, folder.copyWith(encryptedMasterKeyByPin: encByPin));
+    blockService.unlockFolder(folder.id, password);
+  }
+
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+              final blockService = context.read<BlockService>();
+              // We need the master key — unlock via grace key first (bio was just done)
+              final graceSuccess = blockService.unlockFolderByGrace(widget.folder.id);
+              final masterKey = graceSuccess ? blockService.getUnlockedMasterKey(widget.folder.id) : null;
+              final folder = blockService.foldersBox.get(widget.folder.id);
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+      // Biometric passed → unlock via grace key (DEK accessible)
+      final blockService = context.read<BlockService>();
+      final graceSuccess = blockService.unlockFolderByGrace(widget.folder.id);
+      final masterKey = graceSuccess ? blockService.getUnlockedMasterKey(widget.folder.id) : null;
+
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+    Future.delayed(const Duration(milliseconds: 80), () {
+      if (!mounted) return;
+      final success = blockService.unlockFolderWithWords(folder.id, words);
+      setState(() => _isLoading = false);
+      if (success) {
+---
+--in lib\widgets\secure_folder_setup_sheet.dart:
+    // Save and unlock immediately
+    await blockService.foldersBox.put(updatedFolder.id, updatedFolder);
+    blockService.unlockFolder(updatedFolder.id, password);
+    
+    // Convert existing notes to encrypted ones
+---
+=======================
+METHOD: unlockFolderByGrace
+--in lib\pages\secure_folder_unlock_screen.dart:
+        // Grace period: biometric alone = access (DEK decrypted via grace key)
+        if (blockService.isInGracePeriod(widget.folder.id)) {
+          final success = blockService.unlockFolderByGrace(widget.folder.id);
+          if (success) {
+            _navigateToFolder(showGraceDialog: true);
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+              final blockService = context.read<BlockService>();
+              // We need the master key — unlock via grace key first (bio was just done)
+              final graceSuccess = blockService.unlockFolderByGrace(widget.folder.id);
+              final masterKey = graceSuccess ? blockService.getUnlockedMasterKey(widget.folder.id) : null;
+              final folder = blockService.foldersBox.get(widget.folder.id);
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+      // Biometric passed → unlock via grace key (DEK accessible)
+      final blockService = context.read<BlockService>();
+      final graceSuccess = blockService.unlockFolderByGrace(widget.folder.id);
+      final masterKey = graceSuccess ? blockService.getUnlockedMasterKey(widget.folder.id) : null;
+
+---
+=======================
+METHOD: validateAndSeal
+--in lib\pages\secure_folder_unlock_screen.dart:
+      bool success;
+      if (requiresValidation) {
+        // J+1 phase: use validateAndSeal to mark isValidated=true + clear grace key
+        success = blockService.validateAndSeal(widget.folder.id, pin);
+        if (!success) {
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+      if (requiresValidation) {
+        // J+1 phase: use validateAndSeal to mark isValidated=true + clear grace key
+        success = blockService.validateAndSeal(widget.folder.id, pin);
+        if (!success) {
+          setState(() => _isLoading = false);
+---
+--in lib\widgets\secure_folder_settings_sheet.dart:
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.greenAccent, foregroundColor: Colors.black),
+            onPressed: () {
+              final success = blockService.validateAndSeal(widget.folder.id, pinCtrl.text);
+              Navigator.pop(dCtx);
+              if (success) {
+---
+=======================
+METHOD: getUnlockedMasterKey
+--in lib\pages\secure_folder_unlock_screen.dart:
+              // We need the master key — unlock via grace key first (bio was just done)
+              final graceSuccess = blockService.unlockFolderByGrace(widget.folder.id);
+              final masterKey = graceSuccess ? blockService.getUnlockedMasterKey(widget.folder.id) : null;
+              final folder = blockService.foldersBox.get(widget.folder.id);
+
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+      final blockService = context.read<BlockService>();
+      final graceSuccess = blockService.unlockFolderByGrace(widget.folder.id);
+      final masterKey = graceSuccess ? blockService.getUnlockedMasterKey(widget.folder.id) : null;
+
+      if (masterKey == null) {
+---
+--in lib\pages\secure_folder_unlock_screen.dart:
+              final blockService = context.read<BlockService>();
+              final folder = blockService.foldersBox.get(widget.folder.id);
+              final masterKey = blockService.getUnlockedMasterKey(widget.folder.id);
+              if (folder != null && folder.cryptoSalt != null && masterKey != null) {
+                final newHash = CryptoUtils.hashSecret(c1.text, folder.cryptoSalt!);
+---
+--in lib\widgets\secure_folder_settings_sheet.dart:
+    final blockService = context.read<BlockService>();
+    final currentFolder = blockService.foldersBox.get(widget.folder.id);
+    final masterKey = blockService.getUnlockedMasterKey(widget.folder.id);
+    
+    if (masterKey == null) {
+---
+--in lib\widgets\secure_folder_settings_sheet.dart:
+     
+     final blockService = context.read<BlockService>();
+     final masterKey = blockService.getUnlockedMasterKey(widget.folder.id);
+     
+     if (masterKey == null) {
+---
+=======================
+METHOD: unlockFolderWithWords
+--in lib\pages\secure_folder_unlock_screen.dart:
+    Future.delayed(const Duration(milliseconds: 80), () {
+      if (!mounted) return;
+      final success = blockService.unlockFolderWithWords(folder.id, words);
+      setState(() => _isLoading = false);
+      if (success) {
+---
+=======================
+METHOD: parseReminders
+--in lib\widgets\block_content_widget.dart:
+                   ReminderModuleWidget(
+                     blockId: widget.block.id,
+                     reminders: _parseReminders(widget.block.reminders!),
+                   ),
+                ],
+---
+--in lib\widgets\block_content_widget.dart:
+  // _getPlainText removed in favor of BlockService.getPlainText
+
+  List<Reminder> _parseReminders(String remindersJson) {
+    try {
+      final List<dynamic> json = jsonDecode(remindersJson);
+---
+--in lib\widgets\showcase\mental_dashboard.dart:
+    for (final event in reminderAlerts) {
+      final block = allBlocks.firstWhere((b) => b.id == event.blockId, orElse: () => event.originalObject as Block);
+      final reminders = blockService.parseReminders(block);
+      final reminderId = event.metadata!['reminderId'];
+      final reminder = reminders.firstWhere((r) => r.id == reminderId, orElse: () => reminders.first);
+---
+=======================
+METHOD: isFolderUnlocked
+--in lib\widgets\folder_list_item.dart:
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final blockService = context.watch<BlockService>();
+    final bool isLocked = folder.isSecure && !blockService.isFolderUnlocked(folder.id);
+
+    return Container(
+---
+--in lib\widgets\folder_list_item.dart:
+                           } else {
+                              // No biometrics on device — require folder to be unlocked
+                              if (!context.read<BlockService>().isFolderUnlocked(folder.id)) {
+                                 if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Déverrouillez le dossier avant de le supprimer.")));
+                                 return;
+---
+--in lib\widgets\pensee_options_menu.dart:
+                            children: [
+                              ...folders.map((f) {
+                                 final isLocked = f.isSecure && !context.read<BlockService>().isFolderUnlocked(f.id);
+                                 return ListTile(
+                                   leading: Icon(
+---
+=======================
+METHOD: updateIdeaFolder
+--in lib\widgets\folder_list_item.dart:
+                           TextButton(
+                              onPressed: () {
+                                 context.read<BlockService>().updateIdeaFolder(folder.copyWith(name: ctrl.text.trim()));
+                                 Navigator.pop(dCtx);
+                              },
+---
+=======================
+METHOD: deleteIdeaFolder
+--in lib\widgets\folder_list_item.dart:
+                        if (context.mounted) {
+                           try {
+                              context.read<BlockService>().deleteIdeaFolder(folder.id, biometricBypassed: biometricBypassed);
+                           } catch (e) {
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+---
+=======================
+METHOD: toggleIdeaFolderPin
+--in lib\widgets\folder_list_item.dart:
+                      }
+                  } else if (value == 'pin') {
+                     context.read<BlockService>().toggleIdeaFolderPin(folder.id);
+                     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Dossier épinglé")));
+                  } else if (value == 'unpin') {
+---
+--in lib\widgets\folder_list_item.dart:
+                     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Dossier épinglé")));
+                  } else if (value == 'unpin') {
+                     context.read<BlockService>().toggleIdeaFolderPin(folder.id);
+                     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Dossier désépinglé")));
+                  } else if (value == 'secure') {
+---
+=======================
+METHOD: togglePruningMode
+--in lib\widgets\green_dot_menu.dart:
+                   Future.delayed(Duration.zero, () {
+                     if (context.mounted) {
+                       context.read<BlockService>().togglePruningMode();
+                     }
+                   });
+---
+=======================
+METHOD: addFilesToSample
+--in lib\widgets\green_dot_menu.dart:
+      if (images.isNotEmpty && context.mounted) {
+        final newFilePaths = images.map((img) => img.path).toList();
+        await context.read<BlockService>().addFilesToSample(block.id, newFilePaths);
+      }
+    } on FolderLockedException catch (e) {
+---
+--in lib\widgets\green_dot_menu.dart:
+        if (audioPath != null) {
+          final blockService = context.read<BlockService>();
+          await blockService.addFilesToSample(block.id, [audioPath]);
+          blockService.notifyListeners();
+        }
+---
+--in lib\widgets\green_dot_menu.dart:
+            if (path != null) {
+               final blockService = context.read<BlockService>();
+               await blockService.addFilesToSample(block.id, [path]);
+               blockService.notifyListeners();
+               
+---
+=======================
+METHOD: getReminders
+--in lib\widgets\idea_playlist_item.dart:
+    // Check for existing reminder
+    final blockService = context.watch<BlockService>();
+    final reminders = blockService.getReminders(block.id);
+    final existingReminder = reminders.cast<Reminder?>().firstWhere(
+      (r) => r != null && !r.isCompleted,
+---
+--in lib\widgets\idea_playlist_item.dart:
+  void _showIdeaMenu(BuildContext context) {
+    final blockService = context.read<BlockService>();
+    final reminders = blockService.getReminders(block.id);
+    final existingReminder = reminders.cast<Reminder?>().firstWhere(
+      (r) => r != null && !r.isCompleted,
+---
+--in lib\widgets\modules\checklist_module_widget.dart:
+                      builder: (tileContext) {
+                        final blockService = tileContext.read<BlockService>();
+                        final existingReminders = blockService.getReminders(widget.blockId);
+                        // Find reminder matching this specific item
+                        final itemReminder = existingReminders.cast<Reminder?>().firstWhere(
+---
+--in lib\widgets\showcase\ideas_immersion.dart:
+  void _showIdeaMenu(BuildContext context) {
+    final blockService = context.read<BlockService>();
+    final reminders = blockService.getReminders(widget.block.id);
+    final existingReminder = reminders.cast<Reminder?>().firstWhere(
+      (r) => r != null && !r.isCompleted,
+---
+=======================
+METHOD: setChecklistRecurrence
+--in lib\widgets\modules\recurrence_picker_sheet.dart:
+  Future<void> _onConfirm() async {
+    final blockService = Provider.of<BlockService>(context, listen: false);
+    await blockService.setChecklistRecurrence(
+      widget.blockId,
+      widget.item.id,
+---
+=======================
+METHOD: removeBlockRecurrence
+--in lib\widgets\modules\universal_recurrence_sheet.dart:
+    
+    if (_selectedType == null) {
+      await blockService.removeBlockRecurrence(widget.block.id);
+    } else {
+      String unit = 'days';
+---
+=======================
+METHOD: setBlockRecurrence
+--in lib\widgets\modules\universal_recurrence_sheet.dart:
+      }
+
+      await blockService.setBlockRecurrence(
+        widget.block.id,
+        frequency: freq,
+---
+=======================
+METHOD: isPruningMode
+--in lib\widgets\sample_item.dart:
+  // Utilise watch via le build() — ce getter est appelé après context.watch<BlockService>()
+  // donc la valeur est toujours fraîche lors du rendu.
+  bool get _isPruningMode => _blockService.isPruningMode;
+  // Cache for decrypted images to avoid re-decrypting on scroll
+  final Map<String, Uint8List> _decryptedImageCache = {};
+---
+--in lib\widgets\sample_item.dart:
+                          ),
+                        ),
+                        if (_isPruningMode)
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+---
+--in lib\widgets\sample_item.dart:
+                          ),
+                        ),
+                        if (_isPruningMode)
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+---
+--in lib\widgets\sample_item.dart:
+              
+            // Overlay Élagage (Corbeille)
+            if (_isPruningMode)
+              Positioned(
+                top: 4, right: 4,
+---
+=======================
+METHOD: disablePruningMode
+--in lib\widgets\sample_item.dart:
+      }
+      // 3. Désactiver le mode pruning
+      _blockService.disablePruningMode();
+      // 4. Supprimer
+      debugPrint('[SampleItem] Appel removeMediaFromSample blockId=${widget.block.id}');
+---
+=======================
+METHOD: removeMediaFromSample
+--in lib\widgets\sample_item.dart:
+      _blockService.disablePruningMode();
+      // 4. Supprimer
+      debugPrint('[SampleItem] Appel removeMediaFromSample blockId=${widget.block.id}');
+      await _blockService.removeMediaFromSample(widget.block.id, filePath);
+      debugPrint('[SampleItem] ✅ removeMediaFromSample terminé');
+---
+--in lib\widgets\sample_item.dart:
+      // 4. Supprimer
+      debugPrint('[SampleItem] Appel removeMediaFromSample blockId=${widget.block.id}');
+      await _blockService.removeMediaFromSample(widget.block.id, filePath);
+      debugPrint('[SampleItem] ✅ removeMediaFromSample terminé');
+    }
+---
+--in lib\widgets\sample_item.dart:
+      debugPrint('[SampleItem] Appel removeMediaFromSample blockId=${widget.block.id}');
+      await _blockService.removeMediaFromSample(widget.block.id, filePath);
+      debugPrint('[SampleItem] ✅ removeMediaFromSample terminé');
+    }
+  }
+---
+--in lib\widgets\sample_item.dart:
+
+      // 5. Suppression effective
+      debugPrint('[GalleryViewer] Appel removeMediaFromSample blockId=${image.blockId}');
+      await _blockService.removeMediaFromSample(image.blockId, image.filePath);
+      debugPrint('[GalleryViewer] ✅ removeMediaFromSample terminé');
+---
+--in lib\widgets\sample_item.dart:
+      // 5. Suppression effective
+      debugPrint('[GalleryViewer] Appel removeMediaFromSample blockId=${image.blockId}');
+      await _blockService.removeMediaFromSample(image.blockId, image.filePath);
+      debugPrint('[GalleryViewer] ✅ removeMediaFromSample terminé');
+    }
+---
+--in lib\widgets\sample_item.dart:
+      debugPrint('[GalleryViewer] Appel removeMediaFromSample blockId=${image.blockId}');
+      await _blockService.removeMediaFromSample(image.blockId, image.filePath);
+      debugPrint('[GalleryViewer] ✅ removeMediaFromSample terminé');
+    }
+  }
+---
+=======================
+METHOD: getMasterKeyForBlock
+--in lib\widgets\sample_item.dart:
+    final isEncrypted = EncryptionService.isEncrypted(firstPath);
+    // Utiliser la MasterKey depuis la RAM (nouvelle archi)
+    final masterKey = isEncrypted ? _blockService.getMasterKeyForBlock(widget.block.id) : null;
+
+    return Container(
+---
+--in lib\widgets\sample_item.dart:
+    final isEncrypted = EncryptionService.isEncrypted(firstAudio);
+    // Utiliser la MasterKey depuis la RAM (nouvelle archi)
+    final masterKey = isEncrypted ? _blockService.getMasterKeyForBlock(widget.block.id) : null;
+
+    return Container(
+---
+--in lib\widgets\sample_item.dart:
+
+    // Retry une fois si la MasterKey n'est pas encore chargée en RAM
+    Uint8List? masterKey = _blockService.getMasterKeyForBlock(widget.block.id);
+    if (masterKey == null) {
+      print('WARN: [SampleItem] MasterKey absente — retry dans 100ms...');
+---
+--in lib\widgets\sample_item.dart:
+      print('WARN: [SampleItem] MasterKey absente — retry dans 100ms...');
+      await Future.delayed(const Duration(milliseconds: 100));
+      masterKey = _blockService.getMasterKeyForBlock(widget.block.id);
+    }
+    if (masterKey == null) {
+---
+--in lib\widgets\sample_item.dart:
+  /// Retourne la MasterKey pour un média de la galerie via BlockService
+  Uint8List? _getMasterKeyForImage(_GalleryImage image) {
+    return _blockService.getMasterKeyForBlock(image.blockId);
+  }
+
+---
+=======================
+METHOD: getStrictModules
+--in lib\widgets\showcase\action_mode.dart:
+    final blockService = context.watch<BlockService>();
+    
+    // V8 STRICT CLEANUP: Use getStrictModules() (Strict V7 Logic) + Local Deduplication
+    // This ensures Rack and Action Mode are perfectly synced and strict.
+    final allModules = blockService.getStrictModules();
+---
+--in lib\widgets\showcase\action_mode.dart:
+    // V8 STRICT CLEANUP: Use getStrictModules() (Strict V7 Logic) + Local Deduplication
+    // This ensures Rack and Action Mode are perfectly synced and strict.
+    final allModules = blockService.getStrictModules();
+    final activeModules = allModules.where((b) => b.isShowcaseActive).toList();
+    final showcaseBlocks = _filterUniqueModules(activeModules);
+---
+--in lib\widgets\showcase\focus_immersion.dart:
+    final blockService = context.watch<BlockService>();
+    final allBlocks = blockService.getAllBlocks();
+    final allModules = blockService.getStrictModules();
+
+    Block? focusBlock;
+---
+--in lib\widgets\showcase\mental_dashboard.dart:
+     final List<Widget> alerts = [];
+
+     // STEP 1: Find Finance Parent Blocks DIRECTLY (bypass getStrictModules)
+     final financeParents = allBlocks.where((b) =>
+        !b.isDeleted && 
+---
+--in lib\widgets\showcase\mental_dashboard.dart:
+  Widget _buildTodayAppts(BuildContext context) {
+     final blockService = context.watch<BlockService>();
+     final modules = blockService.getStrictModules();
+     final allBlocks = blockService.getAllBlocks();
+     final todayEvents = <Map<String, dynamic>>[];
+---
+--in lib\widgets\showcase\mental_dashboard.dart:
+    final blockService = context.watch<BlockService>();
+    final allBlocks = blockService.getAllBlocks();
+    final allModules = blockService.getStrictModules();
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+---
+--in lib\widgets\showcase\mental_dashboard.dart:
+   Widget build(BuildContext context) {
+      final blockService = context.watch<BlockService>();
+      final rawModules = blockService.getStrictModules().where((b) => b.isShowcaseActive).toList();
+
+      // 1. Filtrer le bloc "Tâches" (celui que l'utilisateur a barré d'une croix rouge sur la capture)
+---
+--in lib\widgets\showcase\mental_dashboard.dart:
+  Widget build(BuildContext context) {
+    final blockService = context.watch<BlockService>();
+    final modules = blockService.getStrictModules(); 
+    
+    return Container(
+---
+--in lib\widgets\showcase\showcase_widgets.dart:
+    final blockService = context.watch<BlockService>();
+    final allBlocks = blockService.getAllBlocks();
+    final allModules = blockService.getStrictModules();
+    
+    final now = DateTime.now();
+---
+=======================
+METHOD: completeRecurringBlock
+--in lib\widgets\showcase\focus_immersion.dart:
+          HapticFeedback.mediumImpact();
+          if (isGlobal) {
+            service.completeRecurringBlock(meta['blockId']);
+          } else {
+            service.toggleChecklistItem(meta['blockId'] ?? widget.blockId, meta['itemId']);
+---
+--in lib\widgets\showcase\mental_dashboard.dart:
+                HapticFeedback.mediumImpact();
+                if (isGlobal) {
+                  context.read<BlockService>().completeRecurringBlock(meta['blockId']);
+                } else {
+                  context.read<BlockService>().toggleChecklistItem(meta['blockId'], meta['itemId']);
+---
+=======================
+METHOD: getGlobalAgenda
+--in lib\widgets\showcase\mental_dashboard.dart:
+  Widget _buildReminderAlerts(BuildContext context) {
+    final blockService = context.watch<BlockService>();
+    final agenda = blockService.getGlobalAgenda();
+    final allBlocks = blockService.getAllBlocks();
+    
+---
+--in lib\widgets\showcase\rdv_immersion.dart:
+  Widget build(BuildContext context) {
+    final blockService = context.watch<BlockService>();
+    final agendaEntries = blockService.getGlobalAgenda()
+        .where((e) => e.type != 'rappel_alerte')
+        .toList();
+---
+--in lib\widgets\showcase\showcase_widgets.dart:
+    // =============================================
+    final blockService = context.watch<BlockService>();
+    final agenda = blockService.getGlobalAgenda();
+    
+    // Find NEXT upcoming global event
+---
+=======================
+METHOD: dismissReminder
+--in lib\widgets\showcase\mental_dashboard.dart:
+              title: const Text('Masquer pour aujourd\'hui', style: TextStyle(color: Colors.white)),
+              onTap: () {
+                blockService.dismissReminder(blockId, reminder.id);
+                Navigator.pop(sheetCtx);
+              },
+---

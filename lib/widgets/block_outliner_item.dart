@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_quill/flutter_quill.dart' hide Block;
 import 'package:provider/provider.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../models/block_model.dart';
@@ -12,8 +13,11 @@ import 'block_content_widget.dart';
 class BlockOutlinerItem extends StatefulWidget {
   final Block block;
   final int depth;
-  final VoidCallback? onFocusNext; // Future: handle arrow keys
+  final VoidCallback? onFocusNext;
   final bool isHighlighted;
+  final QuillController? quillController; // Cached controller from parent
+  final Widget? dragHandle; // NEW: Specific handle for reordering
+  final Widget? trailing; // NEW: Trailing widget
 
   const BlockOutlinerItem({
     super.key,
@@ -21,16 +25,23 @@ class BlockOutlinerItem extends StatefulWidget {
     this.depth = 0,
     this.onFocusNext,
     this.isHighlighted = false,
+    this.quillController,
+    this.dragHandle,
+    this.trailing,
   });
 
   @override
   State<BlockOutlinerItem> createState() => _BlockOutlinerItemState();
 }
 
-class _BlockOutlinerItemState extends State<BlockOutlinerItem> {
+class _BlockOutlinerItemState extends State<BlockOutlinerItem>
+    with AutomaticKeepAliveClientMixin {
   bool _isExpanded = false;
   bool _isEditing = false;
   final FocusNode _focusNode = FocusNode();
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
@@ -93,16 +104,20 @@ class _BlockOutlinerItemState extends State<BlockOutlinerItem> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context); // Required by AutomaticKeepAliveClientMixin
     final hasChildren = widget.block.childrenIds.isNotEmpty;
     final hasChecklist = widget.block.checklist != null && widget.block.checklist!.isNotEmpty;
     final canExpand = hasChildren || hasChecklist;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
+    return Material(
+      key: ValueKey(widget.block.id),
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
         // The Block Content - Wrapped in GestureDetector to ensure tapping anywhere focuses editor
         GestureDetector(
-          behavior: HitTestBehavior.opaque, // Catch taps on empty space in row
+          behavior: HitTestBehavior.opaque,
           onTap: () {
              if (!_isEditing) _enableEditing();
           },
@@ -112,6 +127,9 @@ class _BlockOutlinerItemState extends State<BlockOutlinerItem> {
             onToggleExpand: _toggleExpansion,
             showChevron: canExpand,
             isHighlighted: widget.isHighlighted,
+            quillController: widget.quillController,
+            dragHandle: widget.dragHandle,
+            trailing: widget.trailing,
           ),
         ),
 
@@ -142,7 +160,8 @@ class _BlockOutlinerItemState extends State<BlockOutlinerItem> {
             ),
           ),
       ],
-    );
-  }
+    ),
+  );
+}
   // _getPlainText removed as it's not needed here anymore
 }

@@ -8,16 +8,20 @@ import '../services/block_service.dart';
 class BlockCard extends StatelessWidget {
   final Block block;
   final VoidCallback? onTap;
+  final String? searchSnippet;
+  final String? searchQuery;
 
   const BlockCard({
     super.key,
     required this.block,
     this.onTap,
+    this.searchSnippet,
+    this.searchQuery,
   });
 
   @override
   Widget build(BuildContext context) {
-    final textContent = _getPlainText(block.content);
+    final textContent = BlockService.getPlainText(block.content);
     final hasChildren = block.childrenIds.isNotEmpty;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     
@@ -122,6 +126,11 @@ class BlockCard extends StatelessWidget {
                                 ],
                               ),
                             ),
+                            if (searchSnippet != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: _buildSnippet(searchSnippet!, searchQuery, context),
+                              ),
                           ],
                         ),
                       ),
@@ -163,20 +172,55 @@ class BlockCard extends StatelessWidget {
     );
   }
 
-  String _getPlainText(String content) {
-    if (content.isEmpty) return 'Sans titre';
-    try {
-      final List<dynamic> json = jsonDecode(content);
-      final buffer = StringBuffer();
-      for (var op in json) {
-        if (op['insert'] is String) {
-          buffer.write(op['insert']);
-        }
-      }
-      final text = buffer.toString().trim();
-      return text.isEmpty ? 'Sans titre' : text;
-    } catch (e) {
-      return content;
+  // _getPlainText removed in favor of BlockService.getPlainText
+
+  Widget _buildSnippet(String snippet, String? query, BuildContext context) {
+    if (query == null || query.isEmpty) {
+      return Text(
+        snippet,
+        style: const TextStyle(fontSize: 12, color: Colors.grey, fontStyle: FontStyle.italic),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      );
     }
+
+    final lowerSnippet = snippet.toLowerCase();
+    final lowerQuery = query.toLowerCase();
+    
+    // Find index of query in snippet to highlight it
+    final idx = lowerSnippet.indexOf(lowerQuery);
+    if (idx == -1) {
+      return Text(
+        snippet,
+        style: const TextStyle(fontSize: 12, color: Colors.grey, fontStyle: FontStyle.italic),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      );
+    }
+
+    final beforeText = snippet.substring(0, idx);
+    final matchText = snippet.substring(idx, idx + query.length);
+    final afterText = snippet.substring(idx + query.length);
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return RichText(
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      text: TextSpan(
+        style: const TextStyle(fontSize: 12, color: Colors.grey, fontStyle: FontStyle.italic),
+        children: [
+          TextSpan(text: beforeText),
+          TextSpan(
+            text: matchText,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: isDark ? Colors.white : Colors.black,
+            ),
+          ),
+          TextSpan(text: afterText),
+        ],
+      ),
+    );
   }
 }

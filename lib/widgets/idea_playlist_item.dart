@@ -5,7 +5,9 @@ import 'package:provider/provider.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../models/block_model.dart';
 import '../services/block_service.dart';
+import '../models/reminder_model.dart';
 import '../pages/block_page.dart'; // Required for navigation
+import 'modules/reminder_config_sheet.dart';
 import 'block_editor.dart';
 
 class IdeaPlaylistItem extends StatelessWidget {
@@ -21,74 +23,162 @@ class IdeaPlaylistItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textContent = _getPlainText(block.content);
+    final textContent = BlockService.getPlainText(block.content);
     
     // Status config
     final statusConfig = _getStatusConfig(block.ideaStatus);
     final accentColor = statusConfig.color;
 
+    // Check for existing reminder
+    final blockService = context.watch<BlockService>();
+    final reminders = blockService.getReminders(block.id);
+    final existingReminder = reminders.cast<Reminder?>().firstWhere(
+      (r) => r != null && !r.isCompleted,
+      orElse: () => null,
+    );
+    final hasReminder = existingReminder != null;
+
     return Opacity(
       opacity: block.isActive ? 1.0 : 0.6,
-      child: Card(
-        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        elevation: block.isActive ? 2 : 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: isHighlighted 
-                ? accentColor 
-                : (block.isActive 
-                    ? accentColor.withOpacity(0.3) 
-                    : (isDark ? Colors.grey.shade800 : Colors.grey.shade200)),
-            width: isHighlighted ? 2 : 1,
-          ),
-        ),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
+      child: Dismissible(
+        key: ValueKey('idea_${block.id}_${block.ideaStatus}'), // Force recreation on status change to reset swipe
+        direction: DismissDirection.horizontal,
+        
+        // --- SWIPE BACKGROUNDS ---
+        background: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            color: isHighlighted ? accentColor.withOpacity(0.05) : null,
+            color: Colors.blueAccent.withOpacity(0.2),
+            borderRadius: BorderRadius.circular(12),
           ),
-          child: InkWell(
-            onTap: () => _openEditor(context),
-            borderRadius: BorderRadius.circular(16),
-            child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.only(left: 24),
+          child: const Icon(LucideIcons.play, color: Colors.blueAccent),
+        ),
+        secondaryBackground: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          decoration: BoxDecoration(
+            color: Colors.green.withOpacity(0.2),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          alignment: Alignment.centerRight,
+          padding: const EdgeInsets.only(right: 24),
+          child: const Icon(LucideIcons.checkCircle2, color: Colors.green),
+        ),
+
+        // --- SWIPE LOGIC ---
+        confirmDismiss: (direction) async {
+          HapticFeedback.lightImpact();
+          if (direction == DismissDirection.startToEnd) {
+            // Swipe Right -> En cours (1)
+            if (block.ideaStatus != 1) {
+              context.read<BlockService>().updateBlock(block.copyWith(ideaStatus: 1));
+            }
+          } else if (direction == DismissDirection.endToStart) {
+            // Swipe Left -> Terminée (3)
+            if (block.ideaStatus != 3) {
+              context.read<BlockService>().updateBlock(block.copyWith(ideaStatus: 3));
+            }
+          }
+          // Always return false so the item bounces back. 
+          // The state update above will trigger a rebuild with the new status/color.
+          return false; 
+        },
+
+        // --- VISUAL HERO ---
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), // Reduced margins (8px total between items)
+          decoration: BoxDecoration(
+            color: isHighlighted ? accentColor.withValues(alpha: 0.1) : Colors.white.withValues(alpha: 0.02), // Extreme glassmorphism
+            borderRadius: BorderRadius.circular(12), // Slightly softer edges
+            border: Border.all(color: Colors.white.withValues(alpha: 0.05)), // Very subtle border
+          ),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // HEADER: Status Badge Only
+                // STATUS INDICATOR (Minimalist Left Border)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  width: 3,
                   decoration: BoxDecoration(
-                    color: accentColor.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(8),
+                    color: accentColor,
+                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(12)),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                ),
+                
+                // MAIN CONTENT
+                Expanded(
+                  child: InkWell(
+                    onTap: () => _openEditor(context),
+                    onLongPress: () {
+                      HapticFeedback.mediumImpact();
+                      _showIdeaMenu(context);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(statusConfig.icon, size: 12, color: accentColor),
-                          const SizedBox(width: 4),
-                          Text(
-                            statusConfig.label,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: accentColor,
+                          Expanded(
+                            child: Text(
+                              textContent.isEmpty ? 'Nouvelle idée...' : textContent,
+                              style: TextStyle(
+                                fontSize: 16, // Good readable size
+                                fontWeight: FontWeight.w400,
+                                height: 1.5, // Airy line height
+                                color: block.ideaStatus == 3 ? Colors.white54 : Colors.white.withOpacity(0.95), // Dim if done
+                                decoration: block.ideaStatus == 3 ? TextDecoration.lineThrough : null,
+                                decorationColor: Colors.white24,
+                              ),
+                              maxLines: 5,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
+                          
+                          // REMINDER ICON (Discreet)
+                          if (hasReminder)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 12),
+                              child: Icon(
+                                LucideIcons.bell,
+                                size: 14,
+                                color: existingReminder.importance == ReminderImportance.urgent 
+                                    ? Colors.orangeAccent 
+                                    : (isDark ? Colors.white30 : Colors.black38),
+                              ),
+                            ),
+                          
+                          // PIN ICON (Discreet amber dot)
+                          if (block.pinnedAt != null)
+                            const Padding(
+                              padding: EdgeInsets.only(left: 8),
+                              child: Icon(
+                                LucideIcons.pin,
+                                size: 13,
+                                color: Colors.amber,
+                              ),
+                            ),
                         ],
                       ),
-                      // GREEN DOT MENU
-                      PopupMenuButton<String>(
-                        padding: EdgeInsets.zero,
-                        iconSize: 16,
-                        icon: Container(
-                          width: 20,
-                          height: 20,
+                    ),
+                  ),
+                ),
+                  
+                // GREEN DOT MENU SUB-SECTION
+                InkWell(
+                  onTap: () {
+                    HapticFeedback.mediumImpact();
+                    _showIdeaMenu(context);
+                  },
+                  borderRadius: const BorderRadius.horizontal(right: Radius.circular(12)),
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 16, left: 8),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 14,
+                          height: 14,
                           decoration: BoxDecoration(
                             color: Colors.green.shade400,
                             shape: BoxShape.circle,
@@ -100,143 +190,139 @@ class IdeaPlaylistItem extends StatelessWidget {
                             ],
                           ),
                         ),
-                        onSelected: (value) async {
-                          if (value == 'copy') {
-                            final text = _getPlainText(block.content);
-                            await Clipboard.setData(ClipboardData(text: text));
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text("Contenu copié !"))
-                              );
-                            }
-                          } else if (value == 'delete') {
-                            final confirmed = await _showDeleteConfirmation(context);
-                            if (confirmed == true) {
-                              context.read<BlockService>().moveToTrash(block.id);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text("Idée mise à la corbeille"))
-                                );
-                              }
-                            }
-                          }
-                        },
-                        itemBuilder: (context) => [
-                          const PopupMenuItem(
-                            enabled: false,
-                            height: 24,
-                            child: Text("ACTIONS RAPIDES", style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.grey)),
-                          ),
-                          const PopupMenuItem(
-                            value: 'copy',
-                            child: Row(
-                              children: [
-                                Icon(LucideIcons.copy, size: 16),
-                                SizedBox(width: 8),
-                                Text('Copier'),
-                              ],
-                            ),
-                          ),
-                          const PopupMenuDivider(),
-                          const PopupMenuItem(
-                            enabled: false,
-                            height: 24,
-                            child: Text("ACTIONS AVANCÉES", style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.grey)),
-                          ),
-                          const PopupMenuItem(
-                            value: 'delete',
-                            child: Row(
-                              children: [
-                                Icon(LucideIcons.trash2, size: 16, color: Colors.red),
-                                SizedBox(width: 8),
-                                Text('Supprimer', style: TextStyle(color: Colors.red)),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                
-                const SizedBox(height: 12),
-                
-                // CONTENT PREVIEW
-                Text(
-                  textContent.isEmpty ? 'Nouvelle idée' : textContent,
-                  maxLines: 4,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    height: 1.4,
-                    color: (isDark ? Colors.grey.shade600 : Colors.grey.shade400),
-                  ),
-                ),
-                
-                const SizedBox(height: 16),
-                
-                // FOOTER: Status quick change
-                const Divider(height: 1),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    _buildStatusStep(context, 0, LucideIcons.clock, "Attente"), // Inactive
-                    _buildStatusStep(context, 1, LucideIcons.play, "En cours"), // Active
-                    _buildStatusStep(context, 3, LucideIcons.checkCircle2, "Terminée"), // Done
-                  ],
                 ),
               ],
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
   }
 
-  Widget _buildStatusStep(BuildContext context, int status, IconData icon, String label) {
-    final isSelected = block.ideaStatus == status;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    
-    return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          // If tapping "En cours", we just set status. Opening is done via card tap.
-          context.read<BlockService>().updateBlock(
-            block.copyWith(ideaStatus: status)
-          );
-        },
-        child: Container(
-          color: Colors.transparent, // Ensures the whole area is tappable
-          padding: const EdgeInsets.symmetric(vertical: 8), // Add padding for larger target
-          child: Column(
-            children: [
-              Icon(
-                icon, 
-                size: 20, // Slightly increase icon size
-                color: isSelected 
-                    ? _getStatusConfig(status).color 
-                    : (isDark ? Colors.grey.shade700 : Colors.grey.shade300)
+  void _showIdeaMenu(BuildContext context) {
+    final blockService = context.read<BlockService>();
+    final reminders = blockService.getReminders(block.id);
+    final existingReminder = reminders.cast<Reminder?>().firstWhere(
+      (r) => r != null && !r.isCompleted,
+      orElse: () => null,
+    );
+    final hasReminder = existingReminder != null;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1A1A1E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Status Action
+            ListTile(
+              leading: const Icon(LucideIcons.clock, color: Colors.blueGrey),
+              title: const Text('Mettre en attente', style: TextStyle(color: Colors.white)),
+              onTap: () {
+                context.read<BlockService>().updateBlock(block.copyWith(ideaStatus: 0));
+                Navigator.pop(sheetCtx);
+              },
+            ),
+            // Pin / Unpin
+            ListTile(
+              leading: Icon(
+                block.pinnedAt != null ? LucideIcons.pinOff : LucideIcons.pin,
+                color: Colors.amber,
               ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 10, // Slightly improved font size
-                  color: isSelected 
-                      ? _getStatusConfig(status).color 
-                      : (isDark ? Colors.grey.shade600 : Colors.grey.shade400),
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                ),
+              title: Text(
+                block.pinnedAt != null ? 'Désépingler' : 'Épingler en haut',
+                style: const TextStyle(color: Colors.amber),
               ),
-            ],
-          ),
+              onTap: () {
+                if (block.pinnedAt != null) {
+                  blockService.updateBlock(block.copyWith(clearPin: true));
+                } else {
+                  blockService.updateBlock(block.copyWith(pinnedAt: DateTime.now()));
+                }
+                Navigator.pop(sheetCtx);
+              },
+            ),
+
+            // Actions standards
+            ListTile(
+              leading: Icon(
+                LucideIcons.bell,
+                color: hasReminder ? Colors.blueAccent : Colors.white54,
+              ),
+              title: Text(
+                hasReminder ? 'Modifier le rappel' : 'Ajouter un rappel',
+                style: const TextStyle(color: Colors.white),
+              ),
+              subtitle: hasReminder
+                  ? Text('${existingReminder.importance.icon} ${existingReminder.importance.label}',
+                      style: const TextStyle(fontSize: 12, color: Colors.white54))
+                  : null,
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                ReminderConfigSheet.show(
+                  context,
+                  existingReminder: existingReminder,
+                  onSave: (reminder) {
+                    if (hasReminder) {
+                      blockService.removeReminder(block.id, existingReminder.id);
+                    }
+                    blockService.addReminder(block.id, reminder);
+                  },
+                  onDelete: hasReminder
+                      ? () => blockService.removeReminder(block.id, existingReminder.id)
+                      : null,
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(LucideIcons.edit2, color: Colors.white54),
+              title: const Text('Modifier le texte', style: TextStyle(color: Colors.white)),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                _openEditor(context);
+              },
+            ),
+            ListTile(
+              leading: const Icon(LucideIcons.copy, color: Colors.white54),
+              title: const Text('Copier', style: TextStyle(color: Colors.white)),
+              onTap: () async {
+                Navigator.pop(sheetCtx);
+                final text = BlockService.getPlainText(block.content);
+                await Clipboard.setData(ClipboardData(text: text));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text("Texte copié !"))
+                  );
+                }
+              },
+            ),
+            // Delete
+            ListTile(
+              leading: const Icon(LucideIcons.trash2, color: Colors.redAccent),
+              title: const Text('Supprimer', style: TextStyle(color: Colors.redAccent)),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                _showDeleteConfirmation(context).then((confirmed) {
+                   if (confirmed == true) {
+                      blockService.moveToTrash(block.id);
+                   }
+                });
+              },
+            ),
+          ],
         ),
       ),
     );
   }
+
 
   Future<bool?> _showDeleteConfirmation(BuildContext context) {
     return showDialog<bool>(
@@ -260,7 +346,6 @@ class IdeaPlaylistItem extends StatelessWidget {
   }
 
   void _openEditor(BuildContext context) {
-    // Open the block page for this idea
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => BlockPage(blockId: block.id),
@@ -268,31 +353,18 @@ class IdeaPlaylistItem extends StatelessWidget {
     );
   }
 
-  String _getPlainText(String content) {
-    if (content.isEmpty) return '';
-    try {
-      final List<dynamic> json = jsonDecode(content);
-      final buffer = StringBuffer();
-      for (var op in json) {
-        if (op['insert'] is String) {
-          buffer.write(op['insert']);
-        }
-      }
-      return buffer.toString().trim();
-    } catch (e) {
-      return content;
-    }
-  }
+  // _getPlainText removed in favor of BlockService.getPlainText
 
   _StatusConfig _getStatusConfig(int status) {
     switch (status) {
       case 1:
-        return _StatusConfig(label: "EN COURS", icon: LucideIcons.playCircle, color: Colors.blue);
+        return _StatusConfig(label: "EN COURS", icon: LucideIcons.playCircle, color: Colors.blueAccent);
       case 3:
-        return _StatusConfig(label: "TERMINÉ", icon: LucideIcons.checkCircle, color: Colors.green);
+        return _StatusConfig(label: "TERMINÉE", icon: LucideIcons.checkCircle, color: Colors.green);
       case 0:
       default:
-        return _StatusConfig(label: "EN ATTENTE", icon: LucideIcons.clock, color: Colors.grey);
+        // Changed to a very subtle grey for "Attente" to not draw attention
+        return _StatusConfig(label: "EN ATTENTE", icon: LucideIcons.clock, color: Colors.grey.shade400);
     }
   }
 }

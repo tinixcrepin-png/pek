@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'; // For Clipboard
+import 'package:flutter_quill/flutter_quill.dart' hide Block;
 import 'package:provider/provider.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../models/block_model.dart';
@@ -20,6 +21,10 @@ class BlockContentWidget extends StatefulWidget {
   final bool showChevron;
   final bool isRoot;
   final bool isHighlighted;
+  final QuillController? quillController; // Cached from parent
+  final Widget? dragHandle; // NEW: Specific handle for reordering
+  final Widget? trailing; // NEW: Trailing widget (used for drag indicator)
+  final bool hideChecklist; // NEW: To allow manual override (used in architectural refactor)
 
   const BlockContentWidget({
     super.key,
@@ -29,13 +34,21 @@ class BlockContentWidget extends StatefulWidget {
     this.showChevron = true,
     this.isRoot = false,
     this.isHighlighted = false,
+    this.quillController,
+    this.dragHandle,
+    this.trailing,
+    this.hideChecklist = false,
   });
 
   @override
   State<BlockContentWidget> createState() => _BlockContentWidgetState();
 }
 
-class _BlockContentWidgetState extends State<BlockContentWidget> {
+class _BlockContentWidgetState extends State<BlockContentWidget>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   bool _isEditing = false;
   final FocusNode _focusNode = FocusNode();
 
@@ -80,7 +93,8 @@ class _BlockContentWidgetState extends State<BlockContentWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final textContent = _getPlainText(widget.block.content);
+    super.build(context); // Required by AutomaticKeepAliveClientMixin
+    final textContent = BlockService.getPlainText(widget.block.content);
     final isHeading = widget.block.type == BlockType.heading;
     final isQuote = widget.block.type == BlockType.quote;
 
@@ -131,10 +145,9 @@ class _BlockContentWidgetState extends State<BlockContentWidget> {
           ),
 
           // 2. Block Handle / Menu (Hidden in Root Checklist Focus to declutter?)
-          // Let's keep it for context menu (Delete etc) but distinct.
-          // 2. Block Handle / Menu (Hidden in Root Checklist Focus to declutter?)
-          // Let's keep it for context menu (Delete etc) but distinct.
-          GreenDotMenu(
+          // If dragHandle is provided, it must wrap the visual handle (GreenDotMenu or dot) 
+          // to trigger the reorder gesture specifically on that area.
+          widget.dragHandle ?? GreenDotMenu(
             block: widget.block,
             isRoot: widget.isRoot,
             isHeading: isHeading,
@@ -147,35 +160,23 @@ class _BlockContentWidgetState extends State<BlockContentWidget> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // TEXT EDITOR (Title/Content)
-                  _isEditing || widget.isRoot
-                    ? BlockEditor(
-                        blockId: widget.block.id,
-                        initialContent: widget.block.content,
-                        focusNode: _focusNode,
-                      )
-                    : GestureDetector(
-                        onTap: _enableEditing,
-                        behavior: HitTestBehavior.opaque,
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 0),
-                          child: Text(
-                            textContent.isEmpty ? 'Type slash for commands...' : textContent,
-                            style: TextStyle(
-                              fontSize: isHeading ? 18 : 15,
-                              fontWeight: isHeading ? FontWeight.bold : FontWeight.normal,
-                              fontStyle: isQuote ? FontStyle.italic : FontStyle.normal,
-                              color: textContent.isEmpty ? Colors.grey[400] : (
-                                  widget.block.isCompleted ? Colors.grey : Theme.of(context).textTheme.bodyLarge?.color
-                              ),
-                              decoration: widget.block.isCompleted ? TextDecoration.lineThrough : null,
-                            ),
-                          ),
-                        ),
-                      ),
+                  // TOUJOURS utiliser l'éditeur Rich Text pour préserver l'affichage WYSIWYG
+                  Opacity(
+                    opacity: widget.block.isCompleted ? 0.5 : 1.0,
+                    child: BlockEditor(
+                      blockId: widget.block.id,
+                      initialContent: widget.block.content,
+                      focusNode: _focusNode,
+                      externalController: widget.quillController,
+                      // L'éditeur lui-même pourrait prendre readOnly, mais Quill gère
+                      // son propre état ReadOnly via config si on le souhaitait.
+                      // Ici, le FocusNode bloque l'édition naturellement si non focalisé.
+                    ),
+                  ),
                   
                   // CHECKLIST
                   // In checklist_focus, we force display and allow adding items easily
-                  if ((widget.block.checklist != null && widget.block.checklist!.isNotEmpty && widget.isExpanded) || isChecklistFocus)
+                  if (!widget.hideChecklist && ((widget.block.checklist != null && widget.block.checklist!.isNotEmpty && widget.isExpanded) || isChecklistFocus))
                     ChecklistModuleWidget(
                       blockId: widget.block.id,
                       items: widget.block.checklist ?? [],
@@ -192,6 +193,9 @@ class _BlockContentWidgetState extends State<BlockContentWidget> {
                 ],
               ),
             ),
+          
+          // 4. Trailing widget (Drag Handle indicator)
+          if (widget.trailing != null) widget.trailing!,
         ],
       ),
      ),
@@ -219,21 +223,7 @@ class _BlockContentWidgetState extends State<BlockContentWidget> {
     );
   }
 
-  String _getPlainText(String content) {
-    if (content.isEmpty) return '';
-    try {
-      final List<dynamic> json = jsonDecode(content);
-      final buffer = StringBuffer();
-      for (var op in json) {
-        if (op['insert'] is String) {
-          buffer.write(op['insert']);
-        }
-      }
-      return buffer.toString().trim();
-    } catch (e) {
-      return content;
-    }
-  }
+  // _getPlainText removed in favor of BlockService.getPlainText
 
   List<Reminder> _parseReminders(String remindersJson) {
     try {

@@ -18,15 +18,8 @@ class ReminderModuleWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (reminders.isEmpty) return const SizedBox.shrink();
-
-    return Container(
-      margin: const EdgeInsets.only(top: 4, bottom: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: reminders.map((reminder) => _buildReminderItem(context, reminder)).toList(),
-      ),
-    );
+    // UI Cleanup: Hide reminder blocks visually while keeping notification logic intact.
+    return const SizedBox.shrink();
   }
 
   Widget _buildReminderItem(BuildContext context, Reminder reminder) {

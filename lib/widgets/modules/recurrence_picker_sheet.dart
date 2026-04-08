@@ -1,0 +1,322 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:lucide_icons/lucide_icons.dart';
+import '../../models/block_model.dart';
+import '../../services/block_service.dart';
+
+class RecurrencePickerSheet extends StatefulWidget {
+  final ChecklistItem item;
+  final Color accentColor;
+  final String blockId;
+
+  const RecurrencePickerSheet({
+    super.key,
+    required this.item,
+    required this.accentColor,
+    required this.blockId,
+  });
+
+  /// Convenience method to show the sheet as a modal bottom sheet.
+  static Future<void> show(
+    BuildContext context, {
+    required ChecklistItem item,
+    required Color accentColor,
+    required String blockId,
+  }) {
+    return showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF1A1A1E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => RecurrencePickerSheet(
+        item: item,
+        accentColor: accentColor,
+        blockId: blockId,
+      ),
+    );
+  }
+
+  @override
+  State<RecurrencePickerSheet> createState() => _RecurrencePickerSheetState();
+}
+
+class _RecurrencePickerSheetState extends State<RecurrencePickerSheet> {
+  // null means "Aucune"
+  RecurrenceType? _selectedType;
+  int _intervalValue = 1;
+  final Set<int> _selectedDays = {};
+
+  static const List<String> _dayLabels = [
+    'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedType = widget.item.recurrenceType;
+    _intervalValue = widget.item.intervalValue ?? 1;
+    if (widget.item.weekDays != null) {
+      _selectedDays.addAll(widget.item.weekDays!);
+    }
+  }
+
+  bool get _canSave {
+    if (_selectedType == RecurrenceType.weekly && _selectedDays.isEmpty) {
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _onConfirm() async {
+    final blockService = Provider.of<BlockService>(context, listen: false);
+    await blockService.setChecklistRecurrence(
+      widget.blockId,
+      widget.item.id,
+      _selectedType,
+      intervalValue: _selectedType == RecurrenceType.interval ? _intervalValue : null,
+      weekDays: _selectedType == RecurrenceType.weekly ? (_selectedDays.toList()..sort()) : null,
+    );
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<BlockService>(
+      builder: (context, _, __) {
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom,
+          ),
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Handle bar
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white24,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  // Title
+                  Row(
+                    children: [
+                      Icon(LucideIcons.repeat, color: widget.accentColor, size: 18),
+                      const SizedBox(width: 8),
+                      const Text(
+                        'Récurrence',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  // Choice chips
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _buildChip(null, 'Aucune'),
+                      _buildChip(RecurrenceType.daily, 'Quotidien'),
+                      _buildChip(RecurrenceType.interval, 'Tous les X jours'),
+                      _buildChip(RecurrenceType.weekly, 'Hebdomadaire'),
+                      _buildChip(RecurrenceType.monthly, 'Mensuel'),
+                    ],
+                  ),
+                  // Interval row
+                  if (_selectedType == RecurrenceType.interval) ...[
+                    const SizedBox(height: 20),
+                    _buildIntervalRow(),
+                  ],
+                  // Weekly day selector
+                  if (_selectedType == RecurrenceType.weekly) ...[
+                    const SizedBox(height: 20),
+                    _buildWeeklySelector(),
+                  ],
+                  const SizedBox(height: 28),
+                  // Save button
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: _canSave ? _onConfirm : null,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: widget.accentColor,
+                        disabledBackgroundColor: Colors.white12,
+                        foregroundColor: Colors.white,
+                        disabledForegroundColor: Colors.white38,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text(
+                        'Enregistrer',
+                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildChip(RecurrenceType? type, String label) {
+    final isSelected = _selectedType == type;
+    return ChoiceChip(
+      label: Text(label),
+      selected: isSelected,
+      onSelected: (_) => setState(() => _selectedType = type),
+      selectedColor: widget.accentColor.withOpacity(0.25),
+      backgroundColor: Colors.white10,
+      labelStyle: TextStyle(
+        color: isSelected ? widget.accentColor : Colors.white70,
+        fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+      ),
+      side: BorderSide(
+        color: isSelected ? widget.accentColor : Colors.transparent,
+        width: 1.5,
+      ),
+      showCheckmark: false,
+    );
+  }
+
+  Widget _buildIntervalRow() {
+    return Row(
+      children: [
+        const Text(
+          'Tous les',
+          style: TextStyle(color: Colors.white70, fontSize: 14),
+        ),
+        const SizedBox(width: 12),
+        _buildCounterButton(
+          icon: LucideIcons.minus,
+          onPressed: _intervalValue > 1
+              ? () => setState(() => _intervalValue--)
+              : null,
+        ),
+        const SizedBox(width: 12),
+        SizedBox(
+          width: 36,
+          child: Text(
+            '$_intervalValue',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        _buildCounterButton(
+          icon: LucideIcons.plus,
+          onPressed: _intervalValue < 30
+              ? () => setState(() => _intervalValue++)
+              : null,
+        ),
+        const SizedBox(width: 12),
+        const Text(
+          'jours',
+          style: TextStyle(color: Colors.white70, fontSize: 14),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCounterButton({
+    required IconData icon,
+    required VoidCallback? onPressed,
+  }) {
+    return SizedBox(
+      width: 36,
+      height: 36,
+      child: IconButton(
+        padding: EdgeInsets.zero,
+        icon: Icon(icon, size: 16),
+        color: onPressed != null ? Colors.white : Colors.white24,
+        style: IconButton.styleFrom(
+          backgroundColor: Colors.white10,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+        onPressed: onPressed,
+      ),
+    );
+  }
+
+  Widget _buildWeeklySelector() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Jours de la semaine',
+          style: TextStyle(color: Colors.white54, fontSize: 12),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: List.generate(7, (index) {
+            final dayNumber = index + 1; // 1=Lun, 7=Dim
+            final isSelected = _selectedDays.contains(dayNumber);
+            return GestureDetector(
+              onTap: () => setState(() {
+                if (isSelected) {
+                  _selectedDays.remove(dayNumber);
+                } else {
+                  _selectedDays.add(dayNumber);
+                }
+              }),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? widget.accentColor.withOpacity(0.25)
+                      : Colors.white10,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: isSelected ? widget.accentColor : Colors.transparent,
+                    width: 1.5,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  _dayLabels[index],
+                  style: TextStyle(
+                    color: isSelected ? widget.accentColor : Colors.white54,
+                    fontSize: 11,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.normal,
+                  ),
+                ),
+              ),
+            );
+          }),
+        ),
+        if (_selectedDays.isEmpty) ...[
+          const SizedBox(height: 8),
+          const Text(
+            'Sélectionnez au moins un jour',
+            style: TextStyle(color: Colors.redAccent, fontSize: 12),
+          ),
+        ],
+      ],
+    );
+  }
+}

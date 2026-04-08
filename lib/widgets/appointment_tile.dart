@@ -35,7 +35,7 @@ class _AppointmentTileState extends State<AppointmentTile> {
         : null;
     final String address = meta['address']?.toString() ?? '';
     final String notes = meta['notes']?.toString() ?? '';
-    final String plainTitle = _getPlainText(widget.block.content);
+    final String plainTitle = BlockService.getPlainText(widget.block.content);
 
     // 2. Determine State & Color
     final now = DateTime.now();
@@ -321,9 +321,5 @@ class _AppointmentTileState extends State<AppointmentTile> {
       }
   }
 
-  String _getPlainText(String content) {
-      // Basic fallback since we don't have the context helper here easily 
-      if (content.isEmpty) return "Nouveau RDV";
-      return content.replaceAll(RegExp(r'[\\[\\]{"insert":}]'), '').replaceAll('\\n', '').trim();
-  }
+  // _getPlainText removed in favor of BlockService.getPlainText
 }

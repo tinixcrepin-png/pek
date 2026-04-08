@@ -19,9 +19,11 @@ class FocusService extends ChangeNotifier {
   void setActiveController(QuillController? controller) {
     if (_activeController != controller) {
       _activeController = controller;
-      // We might want to remove focus from previous controller?
-      // Or just trust the UI to follow.
-      notifyListeners();
+      // Only notify when a REAL controller gains focus (not when clearing to null).
+      // This prevents toolbar side-effects when switching focus between blocks.
+      if (controller != null) {
+        notifyListeners();
+      }
     }
   }
 

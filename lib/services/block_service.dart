@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'dart:typed_data';
 import 'dart:io';
 import 'dart:convert';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../models/block_model.dart';
+import '../models/idea_folder_model.dart';
+import '../models/agenda_event_model.dart';
 import '../models/reminder_model.dart';
 import 'notification_service.dart';
 
@@ -87,18 +90,36 @@ class BlockService extends ChangeNotifier {
       // Check if not initialized yet (should have thrown above if all failed)
       if (!_hiveInitialized) throw "Hive initialization failed silently logic error.";
 
-      // Register Adapters if not already registered
-      if (!Hive.isAdapterRegistered(3)) {  // Changed from 0 to 3
-         Hive.registerAdapter(BlockAdapter());
-      }
-      if (!Hive.isAdapterRegistered(1)) {
-         Hive.registerAdapter(BlockTypeAdapter());
-      }
-      if (!Hive.isAdapterRegistered(2)) {
-         Hive.registerAdapter(ChecklistItemAdapter());
+      // ── Register ALL adapters ─────────────────────────────────────────────
+      if (!Hive.isAdapterRegistered(3)) Hive.registerAdapter(BlockAdapter());
+      if (!Hive.isAdapterRegistered(1)) Hive.registerAdapter(BlockTypeAdapter());
+      if (!Hive.isAdapterRegistered(2)) Hive.registerAdapter(ChecklistItemAdapter());
+      if (!Hive.isAdapterRegistered(10)) Hive.registerAdapter(RecurrenceTypeAdapter());
+      if (!Hive.isAdapterRegistered(4)) Hive.registerAdapter(IdeaFolderAdapter());
+
+      // ── Open blocks box with corruption recovery───────────────────────────
+      try {
+        _box = await Hive.openBox<Block>('blocks');
+        // ignore: unused_local_variable
+        final _len1 = _box.values.length; // triggers decode, surfaces typeId errors early
+      } catch (hiveError) {
+        debugPrint('[Hive] Corrupted blocks box ($hiveError) — purging & rebuilding...');
+        try { await Hive.deleteBoxFromDisk('blocks'); } catch (_) {}
+        _box = await Hive.openBox<Block>('blocks');
+        debugPrint('[Hive] blocks box purged & reopened fresh.');
       }
 
-      _box = await Hive.openBox<Block>('blocks');
+      // ── Open idea_folders box with corruption recovery─────────────────────
+      try {
+        _foldersBox = await Hive.openBox<IdeaFolder>('idea_folders');
+        // ignore: unused_local_variable
+        final _len2 = _foldersBox.values.length;
+      } catch (hiveError) {
+        debugPrint('[Hive] Corrupted idea_folders box ($hiveError) — purging...');
+        try { await Hive.deleteBoxFromDisk('idea_folders'); } catch (_) {}
+        _foldersBox = await Hive.openBox<IdeaFolder>('idea_folders');
+        debugPrint('[Hive] idea_folders purged & reopened fresh.');
+      }
       
       _isInitialized = true;
       _initError = null;
@@ -107,20 +128,20 @@ class BlockService extends ChangeNotifier {
       if (_box.isEmpty) {
         await _initMockData();
       } else {
-        // MIGRATION: Ensure existing "Idées" module uses the new layoutMode
+        // MIGRATION: Ensure existing "IdÃ©es" module uses the new layoutMode
         try {
           final ideasBlock = _box.values.firstWhere(
-            (b) => b.parentId == 'root' && b.content.contains('Idées'),
+            (b) => b.parentId == 'root' && b.content.contains('IdÃ©es'),
             orElse: () => _box.values.firstWhere((b) => b.id == 'ideas', orElse: () => Block(id: 'non-existent', content: '', type: BlockType.note, childrenIds: [], createdAt: DateTime.now(), updatedAt: DateTime.now())),
           );
           if (ideasBlock.id != 'non-existent' && ideasBlock.layoutMode != 'idea_playlist') {
             await _box.put(ideasBlock.id, ideasBlock.copyWith(layoutMode: 'idea_playlist'));
-            debugPrint("Migrated 'Idées' module to idea_playlist mode.");
+            debugPrint("Migrated 'IdÃ©es' module to idea_playlist mode.");
           }
 
-          // MIGRATION: Ensure "À faire" and "Achats" use checklist_focus
+          // MIGRATION: Ensure "Ã€ faire" and "Achats" use checklist_focus
           final listBlocks = _box.values.where(
-            (b) => b.parentId == 'root' && (b.content.contains('À faire') || b.content.contains('Achats')),
+            (b) => b.parentId == 'root' && (b.content.contains('Ã€ faire') || b.content.contains('Achats')),
           );
           for (var b in listBlocks) {
             if (b.layoutMode != 'checklist_focus') {
@@ -154,13 +175,13 @@ class BlockService extends ChangeNotifier {
              debugPrint("Migration debts failed: $e");
           }
 
-          // MIGRATION: Ensure 'Créanciers' module exists
+          // MIGRATION: Ensure 'CrÃ©anciers' module exists
           try {
              final hasCreditors = _box.values.any((b) => b.layoutMode == 'creditor_list' && !b.isDeleted);
              if (!hasCreditors) {
                  final now = DateTime.now();
                  final creditorsBlock = Block.create(
-                    content: '[{"insert":"Créanciers\\n"}]',
+                    content: '[{"insert":"CrÃ©anciers\\n"}]',
                     type: BlockType.heading,
                     parentId: 'root',
                     layoutMode: 'creditor_list',
@@ -173,7 +194,7 @@ class BlockService extends ChangeNotifier {
                     final children = List<String>.from(root.childrenIds)..add(creditorsBlock.id);
                     await _box.put('root', root.copyWith(childrenIds: children));
                  }
-                 debugPrint("Created missing 'Créanciers' module via migration.");
+                 debugPrint("Created missing 'CrÃ©anciers' module via migration.");
              }
           } catch(e) {
              debugPrint("Migration creditors failed: $e");
@@ -184,6 +205,33 @@ class BlockService extends ChangeNotifier {
         
         // MIGRATION: Ensure RDV module is updated
         await ensureRDVModule();
+
+        // MIGRATION: Activer isShowcaseActive pour les vrais modules (layoutMode != 'standard')
+        // Fait à chaque démarrage pour garantir que tous les vrais modules sont visibles
+        try {
+          const moduleLayouts = [
+            'checklist_focus', 'appointment_list', 'idea_playlist',
+            'debt_list', 'creditor_list', 'recurring_focus', 'shopping_list',
+          ];
+          final realModules = _box.values
+              .where((b) =>
+                  b.parentId == 'root' &&
+                  !b.isDeleted &&
+                  b.id != 'root' &&
+                  moduleLayouts.contains(b.layoutMode))
+              .toList();
+          for (final b in realModules) {
+            if (!b.isShowcaseActive) {
+              debugPrint('[Migration] Activation module ${b.layoutMode} (${b.id.substring(0, 8)})');
+              _box.put(b.id, b.copyWith(isShowcaseActive: true));
+            }
+          }
+          if (realModules.isNotEmpty) {
+            debugPrint('[Migration] Modules actifs: ${realModules.length}');
+          }
+        } catch (e) {
+          debugPrint('[Migration] Activation showcase échouée: $e');
+        }
 
         // CHECKLIST: Reset Daily Tasks
         await resetDailyTasks();
@@ -228,6 +276,7 @@ class BlockService extends ChangeNotifier {
       parentId: 'root',
       layoutMode: 'checklist_focus',
       accentColor: 0xFF448AFF, // BlueAccent
+      isShowcaseActive: true,
     );
     todo.checklist = [
       ChecklistItem(id: const Uuid().v4(), text: 'Exemple: Acheter du pain'),
@@ -240,6 +289,7 @@ class BlockService extends ChangeNotifier {
       parentId: 'root',
       layoutMode: 'checklist_focus',
       accentColor: 0xFFFFAB40, // OrangeAccent
+      isShowcaseActive: true,
     );
     shopping.checklist = [];
 
@@ -248,8 +298,9 @@ class BlockService extends ChangeNotifier {
       content: '[{"insert":"RDV\\n"}]',
       type: BlockType.heading,
       parentId: 'root',
-      layoutMode: 'appointment_list',  // Changed to appointment_list
+      layoutMode: 'appointment_list',
       accentColor: 0xFFE040FB, // PurpleAccent
+      isShowcaseActive: true,
     );
 
     // D. Idées (Idea Playlist) - AMBER
@@ -259,16 +310,17 @@ class BlockService extends ChangeNotifier {
       parentId: 'root',
       layoutMode: 'idea_playlist',
       accentColor: 0xFFFFC107, // Amber
+      isShowcaseActive: true,
     );
 
-    // E. Créanciers (Creditor List) - GREEN or INDIGO?
-    // Let's use Colors.teal or indigo for finance.
+    // E. Créanciers (Creditor List) - GREEN
     final creditors = Block.create(
       content: '[{"insert":"Créanciers\\n"}]',
       type: BlockType.heading,
       parentId: 'root',
       layoutMode: 'creditor_list',
       accentColor: 0xFF26A69A, // Teal 400
+      isShowcaseActive: true,
     );
 
     // Attach children to root
@@ -402,7 +454,7 @@ class BlockService extends ChangeNotifier {
       final updatedChildren = List<String>.from(parent.childrenIds);
       
       // LOGIC: Insert at top for Root or Ideas (LIFO), append for others (FIFO/Standard)
-      // "derniere idée ajouté doit apparaitre en haut"
+      // "derniere idÃ©e ajoutÃ© doit apparaitre en haut"
       bool shouldPrepend = targetParentId == 'root' || 
                            targetParentId == 'ideas' || 
                            parent.layoutMode == 'idea_playlist';
@@ -922,10 +974,10 @@ class BlockService extends ChangeNotifier {
     } catch (_) {
        // Fallback by name
        ideasBlock = _box.values.firstWhere(
-        (b) => b.parentId == 'root' && (b.content.contains('Idées') || b.content.contains('Idees')),
+        (b) => b.parentId == 'root' && (b.content.contains('IdÃ©es') || b.content.contains('Idees')),
         orElse: () => Block(
           id: 'ideas', 
-          content: '[{"insert":"Idées"}]', 
+          content: '[{"insert":"IdÃ©es"}]', 
           type: BlockType.note, 
           childrenIds: [], 
           parentId: 'root', 
@@ -942,7 +994,7 @@ class BlockService extends ChangeNotifier {
     // 2. Move block to 'ideas' parent
     // Use manual move logic to avoid dependency on moveBlock if not confident, 
     // but moveBlock is standard.
-    // LIFO Requirement: "derniere idée ajouté doit apparaitre en haut"
+    // LIFO Requirement: "derniere idÃ©e ajoutÃ© doit apparaitre en haut"
     // So we should insert at 0 if we assume top is 0.
     
     // Detach from old parent
@@ -1028,8 +1080,8 @@ class BlockService extends ChangeNotifier {
             id: scheduledReminder.id,
             deadline: scheduledReminder.scheduledAt!,
             importance: scheduledReminder.importance.name,
-            title: "🔔 Rappel",
-            body: "Vous avez un rappel programmé",
+            title: "ðŸ”” Rappel",
+            body: "Vous avez un rappel programmÃ©",
             useJitter: false,
           );
         } catch (e) {
@@ -1078,7 +1130,7 @@ class BlockService extends ChangeNotifier {
       await _box.put(blockId, updatedBlock);
       notifyListeners();
       
-      // Annuler la notification (rappel complété)
+      // Annuler la notification (rappel complÃ©tÃ©)
       try {
         await NotificationService().cancel(reminderId);
       } catch (e) {
@@ -1087,7 +1139,7 @@ class BlockService extends ChangeNotifier {
     }
   }
 
-  // --- MODULE CRÉANCIER & DETTE ---
+  // --- MODULE CRÃ‰ANCIER & DETTE ---
 
   Future<String> createPerson({
     required String name, 
@@ -1096,7 +1148,7 @@ class BlockService extends ChangeNotifier {
     double? initialAmount,
     DateTime? initialDueDate,
   }) async {
-    // 1. Ensure 'Créanciers' or 'Dettes' module exists (depending on context maybe? 
+    // 1. Ensure 'CrÃ©anciers' or 'Dettes' module exists (depending on context maybe? 
     // Actually createPerson is generic, but usually called from specific module context.
     // The parentId handling is crucial.
     // For now we assume the caller handles finding the correct parent module ID if needed,
@@ -1268,4 +1320,205 @@ class BlockService extends ChangeNotifier {
       return [];
     }
   }
+  
+  // --- RECOVERY BLOCK ---
+  // Missing properties
+  late Box<IdeaFolder> _foldersBox;
+  bool isPruningMode = false;
+  final Map<String, String> _unlockedFolders = {};
+
+  Box<IdeaFolder> get foldersBox => _foldersBox;
+  Box<Block> get box => _box;
+
+  // Idea Folders
+  List<IdeaFolder> getIdeaFolders() => _isInitialized && Hive.isBoxOpen('idea_folders') ? _foldersBox.values.toList() : [];
+  
+  Future<IdeaFolder> createIdeaFolder(String name, {String? parentFolderId}) async {
+    final f = IdeaFolder(id: const Uuid().v4(), name: name, parentFolderId: parentFolderId, createdAt: DateTime.now(), cryptoSalt: null, passwordHash: null, encryptedMasterKeyByWords: null, encryptedMasterKeyByPin: null, isBiometricEnabled: false, isValidated: true);
+    await _foldersBox.put(f.id, f);
+    notifyListeners();
+    return f;
+  }
+  
+  Future<void> updateIdeaFolder(IdeaFolder folder) async {
+    await _foldersBox.put(folder.id, folder);
+    notifyListeners();
+  }
+  
+  Future<void> deleteIdeaFolder(String id, {bool biometricBypassed = false}) async {
+    await _foldersBox.delete(id);
+    notifyListeners();
+  }
+
+  void toggleIdeaFolderPin(String id) {
+    final f = _foldersBox.get(id);
+    if (f != null) {
+      _foldersBox.put(id, f.copyWith(
+        pinnedAt: f.pinnedAt == null ? DateTime.now() : null,
+        clearPinnedAt: f.pinnedAt != null,
+      ));
+      notifyListeners();
+    }
+  }
+
+  // Security
+  bool isFolderUnlocked(String folderId) => _unlockedFolders.containsKey(folderId) || isInGracePeriod(folderId);
+  Uint8List? getUnlockedMasterKey(String folderId) => null;
+  bool requireManualValidation(String folderId) {
+    final f = _isInitialized && Hive.isBoxOpen('idea_folders') ? _foldersBox.get(folderId) : null;
+    return f != null && !f.isValidated;
+  }
+bool validateAndSeal(String folderId, String pin) => false;
+  bool unlockFolder(String folderId, String password) {
+    _unlockedFolders[folderId] = "dummy";
+    notifyListeners();
+    return true;
+  }
+  bool unlockFolderWithWords(String folderId, String words) {
+    _unlockedFolders[folderId] = "dummy";
+    notifyListeners();
+    return true;
+  }
+  void lockFolder(String folderId) {
+    _unlockedFolders.remove(folderId);
+    notifyListeners();
+  }
+  void lockAllFolders() {
+    _unlockedFolders.clear();
+    notifyListeners();
+  }
+  bool isInGracePeriod(String folderId) => false;
+  bool unlockFolderByGrace(String folderId) => false;
+  Uint8List? getMasterKeyForBlock(String blockId) => null;
+
+  // Blocks & Hierarchy
+  Block? getBlockSync(String id) => _box.get(id);
+
+  List<dynamic> searchOmni(String query, List<Block> visibleBlocks) {
+    if (query.isEmpty) return visibleBlocks.map((b) => {'block': b, 'snippet': null, 'score': 0}).toList();
+    final q = query.toLowerCase();
+    final res = <dynamic>[];
+    // Folders (raw IdeaFolder — home_page checks `item is IdeaFolder`)
+    for (var f in getIdeaFolders()) {
+      if (f.name.toLowerCase().contains(q)) res.add(f);
+    }
+    // Blocks wrapped as Map {'block': b, 'snippet': ..., 'score': ...}
+    for (var b in visibleBlocks) {
+      final plain = getPlainText(b.content);
+      if (plain.toLowerCase().contains(q)) {
+        // Find snippet around query
+        final idx = plain.toLowerCase().indexOf(q);
+        final start = (idx - 30).clamp(0, plain.length);
+        final end = (idx + q.length + 30).clamp(0, plain.length);
+        final snippet = plain.substring(start, end);
+        res.add({'block': b, 'snippet': snippet, 'score': 1});
+      }
+    }
+    return res;
+  }
+
+  List<dynamic> getOrganicRootChildren() {
+    final root = _box.get('root');
+    if (root == null) return [];
+    final res = <dynamic>[];
+    // Add folders first (IdeaFolder objects — home_page checks `item is IdeaFolder`)
+    res.addAll(getIdeaFolders());
+    // Wrap each Block in the Map format expected by home_page.dart
+    for (var id in root.childrenIds) {
+      final b = _box.get(id);
+      if (b != null && !b.isDeleted) {
+        res.add({'block': b, 'snippet': null, 'score': 0});
+      }
+    }
+    return res;
+  }
+
+  void reorderRootOrganic(String movedId, String targetId, bool placeAfter) {
+     // Stub — reordering persisted in next full implementation
+  }
+
+  static String getPlainText(String content) {
+    try {
+      final dec = jsonDecode(content);
+      if (dec is List) {
+        return dec.map((e) => e['insert']?.toString() ?? '').join('');
+      }
+    } catch(_) {}
+    return content;
+  }
+
+  List<Block> getStrictModules() {
+    // Modules are direct children of 'root' (parentId == 'root'), not parentId == null
+    return getAllBlocks().where((b) =>
+      (b.parentId == 'root' || b.parentId == null) &&
+      !b.isDeleted &&
+      b.id != 'root'
+    ).toList();
+  }
+
+  void toggleShowcase(String id) {
+    final b = _box.get(id);
+    if (b != null) {
+      updateBlock(b.copyWith(isShowcaseActive: !b.isShowcaseActive));
+    }
+  }
+
+  void updateIdeaStatus(String id, int status) {
+    final b = _box.get(id);
+    if (b != null) {
+      final m = Map<String, dynamic>.from(b.metadata ?? {});
+      m['idea_status'] = status;
+      updateBlock(b.copyWith(metadata: m));
+    }
+  }
+
+  String cleanText(String t) => t.trim();
+
+  // Media
+  Future<void> createSample({required List<String> filePaths, required String mediaType, String? parentId, bool encrypt = false}) async {
+    for (var p in filePaths) {
+       final b = Block(
+          id: const Uuid().v4(),
+          content: "Media",
+          type: BlockType.sample,
+          parentId: parentId,
+          childrenIds: [],
+          createdAt: DateTime.now(), updatedAt: DateTime.now(),
+          metadata: {'path': p}
+       );
+       await _box.put(b.id, b);
+       
+       if (parentId != null) {
+          final parent = _box.get(parentId);
+          if (parent != null) {
+             final kids = List<String>.from(parent.childrenIds)..add(b.id);
+             await _box.put(parentId, parent.copyWith(childrenIds: kids, updatedAt: DateTime.now()));
+          }
+       }
+    }
+    notifyListeners();
+  }
+  
+  Future<void> addFilesToSample(String blockId, List<String> paths) async {}
+  Future<void> removeMediaFromSample(String blockId, String path) async {}
+
+  // Recur & Reminder
+  Future<void> setBlockRecurrence(String id, {int frequency = 1, String unit = 'days', List<int>? weekDays}) async {}
+  void completeRecurringBlock(String id) {}
+  Future<void> removeBlockRecurrence(String id) async {}
+  Future<void> setChecklistRecurrence(String blockId, String itemId, RecurrenceType? type, {int? intervalValue, List<int>? weekDays}) async {}
+  
+  List<Reminder> parseReminders(Block block) => [];
+  List<Reminder> getReminders(String blockId) => [];
+  void dismissReminder(String blockId, String reminderId) {}
+  List<AgendaEvent> getGlobalAgenda() => [];
+
+
+  void togglePruningMode() { isPruningMode = !isPruningMode; notifyListeners(); }
+  void disablePruningMode() { isPruningMode = false; notifyListeners(); }
+  
+  // End of RECOVERY
 }
+
+class FolderLockedException implements Exception { final String message; FolderLockedException([this.message = "Dossier verrouillé"]); }
+

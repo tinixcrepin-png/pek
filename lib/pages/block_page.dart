@@ -1,30 +1,53 @@
 
 import 'dart:convert';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:flutter_quill/flutter_quill.dart' hide Text;
 import 'package:uuid/uuid.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import '../models/block_model.dart' as model;
+import '../models/idea_folder_model.dart';
 import 'package:flutter/services.dart'; // For Clipboard
 import '../services/block_service.dart';
 import '../services/focus_service.dart';
+import '../services/export_service.dart';
+import '../services/biometric_service.dart';
 import '../widgets/block_card.dart';
 import '../widgets/block_editor.dart';
 import '../widgets/block_outliner_item.dart';
 import '../widgets/block_content_widget.dart';
 import '../widgets/idea_playlist_item.dart';
+import '../widgets/sample_item.dart';
+import '../widgets/idea_dashboard_bar.dart';
 import '../widgets/idea_stats_header.dart';
 import '../widgets/creditors_module.dart';
 import '../widgets/debts_module.dart';
 import '../widgets/appointment_tile.dart';
 import '../widgets/add_appointment_dialog.dart';
+import '../widgets/modules/checklist_module_widget.dart';
+import '../widgets/global_bottom_input_field.dart';
+import '../widgets/green_dot_menu.dart';
+import 'idea_detail_page.dart';
+import 'folder_detail_screen.dart'; // We will create this
+import 'dart:async'; // 🔹 Import dart:async pour les Timers
+import 'dart:io';
+import '../widgets/audio_recorder_toolbar.dart';
 
 class BlockPage extends StatefulWidget {
   final String blockId;
   final model.Block? initialBlock;
+  final String? initialSearchQuery;
 
-  const BlockPage({super.key, required this.blockId, this.initialBlock});
+  const BlockPage({
+    super.key,
+    required this.blockId,
+    this.initialBlock,
+    this.initialSearchQuery,
+  });
 
   @override
   State<BlockPage> createState() => _BlockPageState();
@@ -35,21 +58,44 @@ class _BlockPageState extends State<BlockPage> {
   final FocusNode _inputFocusNode = FocusNode();
   model.BlockType _selectedQuickType = model.BlockType.note;
   
-  // State for data
+  // QuillController cache — controllers survive widget rebuilds, preventing style loss
+  final Map<String, QuillController> _controllersCache = {};
+  final Map<String, StreamSubscription> _changeSubscriptions = {};
+  bool _showMediaToolbar = false; // New state for contextual media toolbar
+  bool _isRecordingMode = false;
+
   model.Block? _block;
   List<model.Block>? _children;
+  List<model.Block> _visibleChildren = [];
+  bool _isReordering = false;
+  int _draggingIndex = -1;
   bool _isLoading = true;
-  bool _hasInitialFocus = false; // Guard to prevent focus fighting on rebuilds
+  bool _hasInitialFocus = false;
+  late final BlockService _blockService;
+  
+  // Idea Module Filter State
+  int? _activeIdeaFilter; // null = show all, 0 = en attente, 1 = en cours, 3 = terminée
 
   @override
   void initState() {
     super.initState();
+    BiometricService.isInsideSecureZone = true; // 🔓 Disable app lock inside
+    
     _block = widget.initialBlock;
+    _blockService = context.read<BlockService>();
+    
+    // Check if we came from global search
+    if (widget.initialSearchQuery != null && widget.initialSearchQuery!.trim().isNotEmpty) {
+      _isSearching = true;
+      _searchQuery = widget.initialSearchQuery!;
+      _searchController.text = _searchQuery;
+    }
+
     // Load initial data
     _loadData();
     // Listen for updates
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<BlockService>().addListener(_onDataChanged);
+      _blockService.addListener(_onDataChanged);
     });
   }
 
@@ -61,7 +107,14 @@ class _BlockPageState extends State<BlockPage> {
 
   @override
   void dispose() {
-    context.read<BlockService>().removeListener(_onDataChanged);
+    BiometricService.isInsideSecureZone = false; // 🔒 Re-enable app lock on exit
+
+    _blockService.removeListener(_onDataChanged);
+    // Flush all pending changes on page exit
+    _changeSubscriptions.values.forEach((s) => s.cancel());
+    _controllersCache.values.forEach((c) => c.dispose());
+    _controllersCache.clear();
+    _changeSubscriptions.clear();
     _quickInputController.dispose();
     _inputFocusNode.dispose();
     _searchController.dispose();
@@ -69,24 +122,82 @@ class _BlockPageState extends State<BlockPage> {
     super.dispose();
   }
 
+  /// Returns a cached QuillController for [block], creating one if needed.
+  /// The controller's document.changes stream is listened to for aggressive autosave.
+  QuillController _getOrCreateController(model.Block block) {
+    if (_controllersCache.containsKey(block.id)) {
+      return _controllersCache[block.id]!;
+    }
+    Document doc;
+    try {
+      doc = Document.fromJson(jsonDecode(block.content));
+    } catch (_) {
+      doc = Document()..insert(0, block.content.isEmpty ? '' : block.content);
+    }
+    final controller = QuillController(
+      document: doc,
+      selection: const TextSelection.collapsed(offset: 0),
+    );
+    // Aggressive 500ms debounce save — survives rebuilds since listener is here
+    Timer? debounce;
+    _changeSubscriptions[block.id] = controller.document.changes.listen((_) {
+      debounce?.cancel();
+      debounce = Timer(const Duration(milliseconds: 500), () {
+        if (!mounted) return;
+        final json = jsonEncode(controller.document.toDelta().toJson());
+        _blockService.updateBlockContent(block.id, json);
+      });
+    });
+    _controllersCache[block.id] = controller;
+    return controller;
+  }
+
   void _onDataChanged() {
+    if (!mounted || _isReordering) return; // Prevent external data from interrupting local drag animation
     _loadData();
   }
 
   Future<void> _loadData() async {
-    final blockService = context.read<BlockService>();
+    if (!mounted) return;
     try {
       final results = await Future.wait([
-        blockService.getBlock(widget.blockId),
-        blockService.getChildren(widget.blockId),
+        _blockService.getBlock(widget.blockId),
+        _blockService.getChildren(widget.blockId),
       ]);
       
       if (mounted) {
         setState(() {
           _block = results[0] as model.Block?;
-          _children = results[1] as List<model.Block>;
+          _children = results[1] as List<model.Block>?;
+          
+          // Apply LIFO Pinning Sort for the initial view
+          if (_children != null) {
+            final rawVisible = _children!.where((b) => !b.isDeleted).toList();
+            _visibleChildren = List<model.Block>.from(rawVisible)
+              ..sort((a, b) {
+                if (a.pinnedAt != null && b.pinnedAt != null) {
+                  return b.pinnedAt!.compareTo(a.pinnedAt!);
+                } else if (a.pinnedAt != null) {
+                  return -1;
+                } else if (b.pinnedAt != null) {
+                  return 1;
+                } else {
+                  return 0;
+                }
+              });
+          }
+          
           _isLoading = false;
         });
+        
+        // Auto-scroll to matched search query if passed from Omni-Search
+        if (_isSearching && _searchQuery.isNotEmpty && _children != null) {
+          Future.delayed(const Duration(milliseconds: 300), () {
+            if (mounted) {
+              _scrollToFirstMatch(_searchQuery, _children!);
+            }
+          });
+        }
         
         if (!_hasInitialFocus && _block != null && _block!.layoutMode == 'checklist_focus') {
           _hasInitialFocus = true;
@@ -127,6 +238,95 @@ class _BlockPageState extends State<BlockPage> {
     });
   }
 
+  // _getPlainText removed in favor of BlockService.getPlainText
+
+  void _copyAllContent(BuildContext context, model.Block block, List<model.Block> children) {
+    final StringBuffer buffer = StringBuffer();
+    buffer.writeln(BlockService.getPlainText(block.content));
+    for (final child in children) {
+      if (!child.isDeleted) {
+        buffer.writeln(BlockService.getPlainText(child.content));
+      }
+    }
+    Clipboard.setData(ClipboardData(text: buffer.toString())).then((_) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Contenu copié dans le presse-papiers')),
+      );
+    });
+  }
+
+  void _scrollToFirstMatch(String query, List<model.Block> children) {
+    if (query.isEmpty) return;
+    final lowerCaseQuery = query.toLowerCase();
+    int? firstMatchIndex;
+
+    // Check root block first
+    if (_block != null && BlockService.getPlainText(_block!.content).toLowerCase().contains(lowerCaseQuery)) {
+      firstMatchIndex = 0; // Root block is the first item in the list conceptually
+    } else {
+      // Check children
+      for (int i = 0; i < children.length; i++) {
+        if (BlockService.getPlainText(children[i].content).toLowerCase().contains(lowerCaseQuery)) {
+          firstMatchIndex = i + 1; // +1 because root block is index 0
+          break;
+        }
+      }
+    }
+
+    if (firstMatchIndex != null) {
+      // Calculate the scroll position. This is a rough estimate.
+      // A more precise calculation would involve knowing the exact height of each item.
+      // For now, we'll just scroll to the item's approximate position.
+      // Assuming an average item height of 60 pixels.
+      final double offset = firstMatchIndex * 60.0; // Adjust this value as needed
+      _scrollController.animateTo(
+        offset,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  void _showCreateFolderDialog(BuildContext context) {
+    final titleController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1E1E),
+        title: const Text('Nouveau Dossier', style: TextStyle(color: Colors.white)),
+        content: TextField(
+          controller: titleController,
+          autofocus: true,
+          style: const TextStyle(color: Colors.white),
+          decoration: InputDecoration(
+            hintText: 'Nom du dossier...',
+            hintStyle: TextStyle(color: Colors.white.withOpacity(0.5)),
+            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+            focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Colors.amberAccent)),
+          ),
+          textCapitalization: TextCapitalization.sentences,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler', style: TextStyle(color: Colors.white54)),
+          ),
+          TextButton(
+            onPressed: () {
+              final title = titleController.text.trim();
+              if (title.isNotEmpty) {
+                context.read<BlockService>().createIdeaFolder(title);
+              }
+              Navigator.pop(ctx);
+            },
+            child: const Text('Créer', style: TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading && _block == null) {
@@ -163,6 +363,8 @@ class _BlockPageState extends State<BlockPage> {
           ),
         ),
         body: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 120),
+          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
           child: DebtsModuleWidget(
             block: safeBlock,
             onUpdateContent: (id, content) {},
@@ -187,6 +389,8 @@ class _BlockPageState extends State<BlockPage> {
           ),
         ),
         body: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 120),
+          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
           child: CreditorsModuleWidget(
             block: safeBlock,
             onUpdateContent: (id, content) {},
@@ -266,7 +470,8 @@ class _BlockPageState extends State<BlockPage> {
                ),
              )
            : ListView.builder(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.only(top: 16, left: 16, right: 16, bottom: 120),
+              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
               itemCount: sortedChildren.length,
               itemBuilder: (context, index) {
                 return AppointmentTile(block: sortedChildren[index]);
@@ -319,7 +524,7 @@ class _BlockPageState extends State<BlockPage> {
                 future: context.read<BlockService>().getBlock(safeBlock.parentId!),
                 builder: (context, snapshot) {
                   if (snapshot.hasData && snapshot.data != null) {
-                    final parentTitle = _getPlainText(snapshot.data!.content);
+                    final parentTitle = BlockService.getPlainText(snapshot.data!.content);
                     return GestureDetector(
                       onTap: () {
                          Navigator.of(context).pop();
@@ -344,7 +549,7 @@ class _BlockPageState extends State<BlockPage> {
                 },
               )
             : Text( 
-                _getPlainText(safeBlock.content),
+                BlockService.getPlainText(safeBlock.content),
                 style: TextStyle(fontWeight: FontWeight.bold, color: accentColor),
               )),
         centerTitle: true,
@@ -376,114 +581,270 @@ class _BlockPageState extends State<BlockPage> {
           context.read<FocusService>().setFocus(safeBlock.id);
         },
         behavior: HitTestBehavior.translucent,
-        child: Column(
-          children: [
-            // IDEA STATS HEADER (Only in Idea Playlist Mode)
-            if (safeBlock.layoutMode == 'idea_playlist')
-              IdeaStatsHeader(
-                waitingCount: children.where((b) => !b.isDeleted && b.ideaStatus == 0).length,
-                activeCount: children.where((b) => !b.isDeleted && b.ideaStatus == 1).length,
-                doneCount: children.where((b) => !b.isDeleted && b.ideaStatus == 3).length,
-              ),
-
-            Expanded(
-              child: ReorderableListView.builder(
-                scrollController: _scrollController,
-                padding: const EdgeInsets.only(bottom: 20),
-                itemCount: children.where((b) => !b.isDeleted).length + 1, // +1 for Root Block
-                onReorder: (oldIndex, newIndex) {
-                  if (oldIndex == 0 || newIndex == 0) return;
-                  final childOldIndex = oldIndex - 1;
-                  final childNewIndex = newIndex - 1;
-                  
-                  // We must use the filtered list to find the actual ID being moved?
-                  // ReorderableListView works on indices. If we hide items, indices mismatch.
-                  // CRITICAL: filtering in UI but not in logic will cause issues.
-                  // Better to filter the LIST `children` itself inside the build method source.
-                  context.read<BlockService>().reorderChildren(safeBlock.id, childOldIndex, childNewIndex);
-                },
-                itemBuilder: (context, index) {
-                  if (index == 0) {
-                    return Container(
-                      key: const ValueKey('root_block'),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: BlockContentWidget(
-                          block: safeBlock,
-                          isExpanded: true, 
-                          showChevron: false,
-                          isRoot: true,
-                        ),
-                      ),
-                    );
-                  }
-                  
-                  final child = children[index - 1];
-                  
-                  final isHighlighted = _searchQuery.isNotEmpty && 
-                                        _getPlainText(child.content).toLowerCase().contains(_searchQuery.toLowerCase());
-
-                  if (safeBlock.layoutMode == 'idea_playlist') {
-                    return ReorderableDelayedDragStartListener(
-                      key: ValueKey(child.id),
-                      index: index, 
-                      child: IdeaPlaylistItem(
-                        block: child,
-                        isHighlighted: isHighlighted,
-                      ),
-                    );
-                  }
-
-                  return ReorderableDelayedDragStartListener(
-                    key: ValueKey(child.id),
-                    index: index, 
-                    child: BlockOutlinerItem(
-                      block: child,
-                      isHighlighted: isHighlighted,
+        child: (safeBlock.layoutMode == 'checklist_focus')
+            ? SafeArea(
+                child: Column(
+                  children: [
+                    // 1. ROOT TITLE (Header)
+                    BlockContentWidget(
+                      block: safeBlock,
+                      isExpanded: false, 
+                      showChevron: false,
+                      isRoot: true,
+                      hideChecklist: true,
                     ),
-                  );
-                },
+                    // 2. THE CHECKLIST MODULE (Expanded Scrollable)
+                    Expanded(
+                      child: ChecklistModuleWidget(
+                        blockId: safeBlock.id,
+                        items: safeBlock.checklist ?? [],
+                        isZoomed: true,
+                        accentColor: safeBlock.accentColor,
+                      ),
+                    ),
+                    // 3. FIXED BOTTOM INPUT (Footer)
+                    _buildQuickInput(context, safeBlock.id, layoutMode: safeBlock.layoutMode),
+                  ],
+                ),
+              )
+            : Stack(
+                children: [
+                  // 1. FULL SCREEN SCROLLABLE LIST
+                  Positioned.fill(
+                    child: Builder(
+                      builder: (context) {
+                        // Apply LIFO Pinning Sort
+                        final rawVisible = children.where((b) => !b.isDeleted).toList();
+                        
+                        // Apply Idea Filter if in idea_playlist mode
+                        final filteredChildren = (safeBlock.layoutMode == 'idea_playlist' && _activeIdeaFilter != null)
+                            ? rawVisible.where((b) => b.ideaStatus == _activeIdeaFilter).toList()
+                            : rawVisible;
+                        
+                        final visibleChildren = List<model.Block>.from(filteredChildren)
+                          ..sort((a, b) {
+                            if (a.pinnedAt != null && b.pinnedAt != null) {
+                              return b.pinnedAt!.compareTo(a.pinnedAt!);
+                            } else if (a.pinnedAt != null) {
+                              return -1;
+                            } else if (b.pinnedAt != null) {
+                              return 1;
+                            } else {
+                              return 0;
+                            }
+                          });
+                        
+                        // Calculate Idea Stats for Dashboard
+                        final isIdeaModule = safeBlock.layoutMode == 'idea_playlist';
+                        final pendingCount = isIdeaModule ? rawVisible.where((b) => b.ideaStatus == 0).length : 0;
+                        final inProgressCount = isIdeaModule ? rawVisible.where((b) => b.ideaStatus == 1).length : 0;
+                        final doneCount = isIdeaModule ? rawVisible.where((b) => b.ideaStatus == 3).length : 0;
+                        
+                        return CustomScrollView(
+                          controller: _scrollController,
+                          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                          slivers: [
+                            // Idea Dashboard Bar (only for idea_playlist mode)
+                            if (isIdeaModule)
+                              SliverToBoxAdapter(
+                                child: IdeaDashboardBar(
+                                  pendingCount: pendingCount,
+                                  inProgressCount: inProgressCount,
+                                  doneCount: doneCount,
+                                  activeFilter: _activeIdeaFilter,
+                                  onFilterChanged: (newFilter) {
+                                    setState(() {
+                                      _activeIdeaFilter = newFilter;
+                                    });
+                                  },
+                                ),
+                              ),
+                            SliverReorderableList(
+                              itemCount: visibleChildren.length + 1,
+                              onReorder: (int oldIndex, int newIndex) {
+                                if (oldIndex == 0 || newIndex == 0) return;
+
+                                final int adjustedOld = oldIndex - 1;
+                                final int adjustedNew = (oldIndex < newIndex) ? newIndex - 2 : newIndex - 1;
+
+                                setState(() {
+                                  final item = visibleChildren.removeAt(adjustedOld);
+                                  visibleChildren.insert(adjustedNew, item);
+                                  _visibleChildren = visibleChildren;
+                                });
+
+                                context.read<BlockService>().reorderChildren(safeBlock.id, adjustedOld, adjustedNew);
+                              },
+                              onReorderStart: (index) {
+                                HapticFeedback.mediumImpact();
+                                setState(() {
+                                  _isReordering = true;
+                                  _draggingIndex = index;
+                                });
+                              },
+                              onReorderEnd: (index) {
+                                setState(() {
+                                  _isReordering = false;
+                                  _draggingIndex = -1;
+                                });
+                              },
+                              proxyDecorator: (Widget child, int index, Animation<double> animation) {
+                                return AnimatedBuilder(
+                                  animation: animation,
+                                  builder: (context, _) {
+                                    final double elevation = Tween<double>(begin: 0, end: 10).evaluate(
+                                      CurvedAnimation(parent: animation, curve: Curves.easeInOut),
+                                    );
+                                    final double scale = Tween<double>(begin: 1.0, end: 1.02).evaluate(
+                                      CurvedAnimation(parent: animation, curve: Curves.easeInOut),
+                                    );
+                                    return Transform.scale(
+                                      scale: scale,
+                                      child: Opacity(
+                                        opacity: 0.88,
+                                        child: Material(
+                                          elevation: elevation,
+                                          borderRadius: BorderRadius.circular(12),
+                                          color: Colors.transparent,
+                                          child: IconTheme(
+                                            data: const IconThemeData(color: Colors.green),
+                                            child: child,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                );
+                              },
+                              itemBuilder: (context, index) {
+                                if (index == 0) {
+                                  return ReorderableDragStartListener(
+                                    index: 0,
+                                    key: const ValueKey('root_block'),
+                                    child: BlockContentWidget(
+                                      block: safeBlock,
+                                      isExpanded: true, 
+                                      showChevron: false,
+                                      isRoot: true,
+                                    ),
+                                  );
+                                }
+                                
+                                final child = visibleChildren[index - 1];
+                                final isHighlighted = _searchQuery.isNotEmpty && 
+                                    BlockService.getPlainText(child.content).toLowerCase().contains(_searchQuery.toLowerCase());
+                                final bool isDragging = _draggingIndex == index;
+
+                                // Handle Sample (Échantillon) blocks
+                                if (child.type == model.BlockType.sample) {
+                                  // Get all samples from visible children for gallery mode
+                                  final allSamples = visibleChildren
+                                      .where((b) => b.type == model.BlockType.sample)
+                                      .toList();
+                                  
+                                  // Get encryption key if the sample is in a sealed folder
+                                  String? encryptionKey;
+                                  if (child.parentId != null && child.parentId!.isNotEmpty && child.parentId != 'root') {
+                                    final parent = _blockService.getBlockSync(child.parentId!);
+                                    if (parent != null && parent.folderId != null) {
+                                      // Try to get the folder - this would need access to foldersBox
+                                      // For now, we'll pass null and let the widget handle it
+                                    }
+                                  }
+                                  
+                                  return ReorderableDelayedDragStartListener(
+                                    key: ValueKey(child.id),
+                                    index: index,
+                                    child: SampleItem(
+                                      block: child,
+                                      isHighlighted: isHighlighted,
+                                      allSamples: allSamples,
+                                      encryptionKey: encryptionKey,
+                                      dragHandle: SizedBox(
+                                        width: 48,
+                                        height: 48,
+                                        child: ReorderableDelayedDragStartListener(
+                                          index: index,
+                                          child: Center(
+                                            child: Padding(
+                                              padding: const EdgeInsets.only(right: 12.0),
+                                              child: Icon(
+                                                Icons.drag_indicator,
+                                                size: 18,
+                                                color: isDragging ? Colors.green : Colors.grey.shade400,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+
+                                if (safeBlock.layoutMode == 'idea_playlist') {
+                                  return ReorderableDelayedDragStartListener(
+                                    key: ValueKey(child.id),
+                                    index: index, 
+                                    child: IdeaPlaylistItem(
+                                      block: child,
+                                      isHighlighted: isHighlighted,
+                                    ),
+                                  );
+                                }
+
+                                return BlockOutlinerItem(
+                                  key: ValueKey(child.id),
+                                  block: child,
+                                  isHighlighted: isHighlighted,
+                                  quillController: _getOrCreateController(child),
+                                  dragHandle: GreenDotMenu(
+                                    block: child,
+                                    isRoot: false,
+                                  ),
+                                  trailing: SizedBox(
+                                    width: 48,
+                                    height: 48,
+                                    child: ReorderableDelayedDragStartListener(
+                                      index: index,
+                                      child: Center(
+                                        child: Padding(
+                                          padding: const EdgeInsets.only(right: 12.0),
+                                          child: Icon(
+                                            Icons.drag_indicator,
+                                            size: 18,
+                                            color: isDragging
+                                                ? Colors.green
+                                                : Colors.grey.shade400,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                            const SliverToBoxAdapter(child: SizedBox(height: 250)),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                  
+                  // 2. STICKY INPUT (Floating over the list)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: _buildQuickInput(context, safeBlock.id, layoutMode: safeBlock.layoutMode),
+                  ),
+                ],
               ),
-            ),
-            // INPUT AS PART OF COLUMN (Moves with Keyboard)
-            _buildQuickInput(context, safeBlock.id, layoutMode: safeBlock.layoutMode),
-          ],
-        ),
       ),
       // bottomNavigationBar removed to prevent keyboard hiding
     );
   }
 
-  Future<void> _copyAllContent(BuildContext context, model.Block root, List<model.Block> children) async {
-    final buffer = StringBuffer();
-    buffer.writeln("# ${_getPlainText(root.content)}\n");
-    
-    // 1. Copy Checklist Items (if any)
-    if (root.checklist != null && root.checklist!.isNotEmpty) {
-      for (var item in root.checklist!) {
-        buffer.writeln((item.isChecked ? "[x] " : "[ ] ") + item.text);
-      }
-      buffer.writeln(); // Spacing
-    }
-
-    // 2. Copy Children Blocks
-    for (var child in children) {
-      final text = _getPlainText(child.content);
-      if (child.type == model.BlockType.task) {
-        buffer.writeln((child.isCompleted ? "[x] " : "[ ] ") + text);
-      } else if (child.type == model.BlockType.heading) {
-        buffer.writeln("## $text");
-      } else {
-        buffer.writeln(text);
-      }
-    }
-    
-    await Clipboard.setData(ClipboardData(text: buffer.toString()));
-    if(context.mounted) {
-       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Contenu copié !")));
-    }
-  }
-
+  // Copy checklist method
   Future<void> _copyChecklist(BuildContext context, model.Block block) async {
     if (block.checklist == null || block.checklist!.isEmpty) {
       if (context.mounted) {
@@ -516,60 +877,204 @@ class _BlockPageState extends State<BlockPage> {
     final activeController = context.watch<FocusService>().activeController;
     final isIdeaModule = layoutMode == 'idea_playlist';
     
+    return GlobalBottomInputField(
+      controller: _quickInputController,
+      focusNode: _inputFocusNode,
+      hintText: isIdeaModule ? 'Ajouter une idée...' : 'Ajouter une note...',
+      onSubmitted: (value) => _submitBlock(parentId),
+      onSuffixPressed: () => _submitBlock(parentId),
+      topWidget: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildContextualStatusBar(context, activeController),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            transitionBuilder: (child, animation) => FadeTransition(opacity: animation, child: child),
+            child: _isRecordingMode
+              ? AudioRecorderToolbar(
+                  key: const ValueKey('recorder'),
+                  accentColor: _block?.accentColor != null ? Color(_block!.accentColor!) : null,
+                  onFinished: (path) async {
+                    setState(() => _isRecordingMode = false);
+                    if (path != null) {
+                      try {
+                        await context.read<BlockService>().createSample(
+                          filePaths: [path],
+                          mediaType: 'audio',
+                          parentId: parentId,
+                        );
+                        // createSample gère déjà la suppression du fichier temporaire
+                        if (mounted) await _loadData();
+                      } on FolderLockedException {
+                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('🔒 Dossier verrouillé. Déverrouillez-le d\'abord.')),
+                        );
+                      } catch (e) {
+                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Erreur enregistrement: $e'), backgroundColor: Colors.red),
+                        );
+                      }
+                    }
+                  },
+                  onCancel: () {
+                    setState(() => _isRecordingMode = false);
+                  },
+                )
+              : _showMediaToolbar
+                ? KeyedSubtree(key: const ValueKey('media'), child: _buildMediaToolbar(parentId))
+                : const SizedBox.shrink(key: ValueKey('empty')),
+          ),
+        ],
+      ),
+      prefixWidget: Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: _buildMediaAddButton(context, parentId),
+      ),
+    );
+  }
+
+  /// Build the media add button (toggles contextual toolbar)
+  Widget _buildMediaAddButton(BuildContext context, String parentId) {
+    return IconButton(
+      icon: Icon(
+        _showMediaToolbar ? LucideIcons.x : LucideIcons.plus, 
+        size: 20,
+        color: _showMediaToolbar ? Colors.redAccent : Colors.grey,
+      ),
+      onPressed: () {
+        setState(() {
+          if (_isRecordingMode) {
+            // Cancel recording mode if pressed
+            _isRecordingMode = false;
+          } else {
+            _showMediaToolbar = !_showMediaToolbar;
+          }
+        });
+      },
+      tooltip: 'Ajouter un média',
+    );
+  }
+
+  /// Build the contextual media toolbar (Image & Audio pure buttons)
+  Widget _buildMediaToolbar(String parentId) {
     return Container(
-      padding: const EdgeInsets.only(bottom: 16, left: 16, right: 16, top: 8), 
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Theme.of(context).dividerColor.withOpacity(0.1)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
-            offset: const Offset(0, -4),
+            offset: const Offset(0, -2),
             blurRadius: 10,
           ),
         ],
       ),
-      child: SafeArea( // Ensures it respects bottom notch/safe area
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // (Toolbar logic moved to _buildContextualStatusBar)
-
-            _buildContextualStatusBar(context, activeController),
-
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _quickInputController,
-                    focusNode: _inputFocusNode,
-                    decoration: InputDecoration(
-                      hintText: isIdeaModule ? 'Ajouter une idée...' : 'Ajouter une note...',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: BorderSide.none,
-                      ),
-                      filled: true,
-                      fillColor: Theme.of(context).colorScheme.surface,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                    ),
-                    onSubmitted: (value) => _submitBlock(parentId),
-                  ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            icon: const Icon(Icons.image, color: Colors.cyan),
+            onPressed: () => _pickAndAddImage(context, parentId),
+            tooltip: 'Ajouter des images',
+          ),
+          const SizedBox(width: 16),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.mic, color: Colors.purple),
+            tooltip: 'Audio',
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            offset: const Offset(0, -110),
+            color: Theme.of(context).colorScheme.surface,
+            onSelected: (value) {
+              if (value == 'import') {
+                _pickAndAddAudio(context, parentId);
+                setState(() => _showMediaToolbar = false);
+              } else if (value == 'record') {
+                setState(() {
+                  _showMediaToolbar = false;
+                  _isRecordingMode = true;
+                });
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'import',
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.folder, color: Colors.purple, size: 20),
+                    SizedBox(width: 12),
+                    Text('Importer un fichier'),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  onPressed: () => _submitBlock(parentId),
-                  icon: const Icon(LucideIcons.arrowUp), 
-                  style: IconButton.styleFrom(
-                     backgroundColor: Theme.of(context).primaryColor,
-                     foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                  ),
+              ),
+              const PopupMenuItem(
+                value: 'record',
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.mic, color: Colors.redAccent, size: 20),
+                    SizedBox(width: 12),
+                    Text('Enregistrer un mémo'),
+                  ],
                 ),
-              ],
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
+  }
+
+  Future<void> _pickAndAddImage(BuildContext context, String parentId) async {
+    print('--- DEBUT AJOUT IMAGE --- parentId=$parentId');
+    try {
+      final ImagePicker picker = ImagePicker();
+      BiometricService.isInsideSecureZone = true;
+      List<XFile> images;
+      try {
+        images = await picker.pickMultiImage(
+          maxWidth: 1920,
+          maxHeight: 1920,
+          imageQuality: 85,
+        );
+      } finally {
+        BiometricService.isInsideSecureZone = false;
+      }
+
+      print('[IMAGE] Fichiers sélectionnés: ${images.length}');
+      for (final img in images) {
+        print('[IMAGE] Fichier sélectionné par l\'utilisateur: ${img.path}');
+      }
+      
+      if (images.isNotEmpty && mounted) {
+        final filePaths = images.map((img) => img.path).toList();
+        print('[IMAGE] Appel createSample avec ${filePaths.length} fichier(s)...');
+        
+        await context.read<BlockService>().createSample(
+          filePaths: filePaths,
+          mediaType: 'image',
+          parentId: parentId,
+        );
+        
+        print('[IMAGE] createSample terminé — rechargement UI...');
+        if (mounted) {
+          await _loadData();
+          setState(() { _showMediaToolbar = false; });
+          print('[IMAGE] UI rechargée. Enfants visibles: ${_visibleChildren.length}');
+        }
+      } else {
+        print('[IMAGE] Aucun fichier sélectionné ou widget démonté.');
+      }
+    } catch (e, st) {
+      print('[IMAGE] ERREUR: $e');
+      print('[IMAGE] Stack: $st');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur ajout image: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
   }
 
   Widget _buildGlobalToolbarBtn(BuildContext context, QuillController controller, IconData? icon, Attribute attr, {String? label}) {
@@ -600,25 +1105,6 @@ class _BlockPageState extends State<BlockPage> {
         );
       },
     );
-  }
-
-
-
-  String _getPlainText(String content) {
-    if (content.isEmpty) return 'Sans titre';
-    try {
-      final List<dynamic> json = jsonDecode(content); // Need import 'dart:convert'
-      final buffer = StringBuffer();
-      for (var op in json) {
-        if (op['insert'] is String) {
-          buffer.write(op['insert']);
-        }
-      }
-      final text = buffer.toString().trim();
-      return text.isEmpty ? 'Sans titre' : text;
-    } catch (e) {
-      return content;
-    }
   }
 
   Widget _buildContextualStatusBar(BuildContext context, QuillController? activeController) {
@@ -686,26 +1172,7 @@ class _BlockPageState extends State<BlockPage> {
             ),
           ),
           
-          // PINNED ADD ITEM BUTTON
-          TextButton.icon(
-            onPressed: () {
-              context.read<BlockService>().addChecklistItem(_block!.id, '');
-            },
-            icon: Icon(LucideIcons.plusCircle, size: 14, color: accentColor),
-            label: Text(
-              "Ajouter un item",
-              style: TextStyle(
-                color: accentColor,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-          ),
+          // REMOVED: Pinned add item button (replaced by top-add row in V3)
 
           const SizedBox(width: 8),
           Text(
@@ -721,30 +1188,51 @@ class _BlockPageState extends State<BlockPage> {
     );
   }
 
-  void _scrollToFirstMatch(String query, List<model.Block> children) {
-    if (query.isEmpty) return;
-    
-    final q = query.toLowerCase();
-    int matchIndex = -1;
-    
-    for (int i = 0; i < children.length; i++) {
-      if (_getPlainText(children[i].content).toLowerCase().contains(q)) {
-        matchIndex = i;
-        break;
+  Future<void> _pickAndAddAudio(BuildContext context, String parentId) async {
+    print('--- DEBUT AJOUT AUDIO --- parentId=$parentId');
+    try {
+      BiometricService.isInsideSecureZone = true;
+      FilePickerResult? result;
+      try {
+        result = await FilePicker.platform.pickFiles(
+          type: FileType.audio,
+          allowMultiple: false,
+        );
+      } finally {
+        BiometricService.isInsideSecureZone = false;
       }
-    }
-    
-    if (matchIndex != -1 && _scrollController.hasClients) {
-      // Very rough estimation: items are roughly 60-100px.
-      // Root block (index 0) is roughly 60px.
-      final offset = 60.0 + (matchIndex * 80.0);
-      _scrollController.animateTo(
-        offset.clamp(0.0, _scrollController.position.maxScrollExtent),
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
+
+      print('[AUDIO] Résultat picker: ${result != null ? result.files.length : 0} fichier(s)');
+
+      if (result != null && result.files.isNotEmpty && context.mounted) {
+        final audioPath = result.files.first.path;
+        print('[AUDIO] Fichier sélectionné par l\'utilisateur: $audioPath');
+        if (audioPath != null) {
+          print('[AUDIO] Appel createSample...');
+          await context.read<BlockService>().createSample(
+            filePaths: [audioPath],
+            mediaType: 'audio',
+            parentId: parentId,
+          );
+          print('[AUDIO] createSample terminé — rechargement UI...');
+          if (mounted) {
+            await _loadData();
+            setState(() { _showMediaToolbar = false; });
+            print('[AUDIO] UI rechargée. Enfants visibles: ${_visibleChildren.length}');
+          }
+        }
+      } else {
+        print('[AUDIO] Aucun fichier sélectionné ou widget démonté.');
+      }
+    } catch (e, st) {
+      print('[AUDIO] ERREUR: $e');
+      print('[AUDIO] Stack: $st');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur ajout audio: $e'), backgroundColor: Colors.red),
+        );
+      }
     }
   }
 }
-
 

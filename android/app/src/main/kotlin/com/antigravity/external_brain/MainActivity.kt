@@ -1,11 +1,11 @@
 package com.antigravity.external_brain
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.util.TimeZone
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     private val CHANNEL = "com.antigravity.neon_coronal/timezone"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

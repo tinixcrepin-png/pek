@@ -19,6 +19,20 @@ enum BlockType {
   debt,
   @HiveField(6)
   appointment,
+  @HiveField(7)
+  sample, // Échantillon (Image ou Audio)
+}
+
+@HiveType(typeId: 10)
+enum RecurrenceType {
+  @HiveField(0)
+  daily,
+  @HiveField(1)
+  interval,
+  @HiveField(2)
+  weekly,
+  @HiveField(3)
+  monthly,
 }
 
 @HiveType(typeId: 2)
@@ -35,11 +49,27 @@ class ChecklistItem {
   @HiveField(3, defaultValue: false)
   bool isDaily;
 
+  @HiveField(4)
+  RecurrenceType? recurrenceType;
+
+  @HiveField(5)
+  int? intervalValue;
+
+  @HiveField(6)
+  List<int>? weekDays;
+
+  @HiveField(7)
+  DateTime? nextOccurrence;
+
   ChecklistItem({
     required this.id, 
     required this.text, 
     this.isChecked = false,
     this.isDaily = false,
+    this.recurrenceType,
+    this.intervalValue,
+    this.weekDays,
+    this.nextOccurrence,
   });
 }
 
@@ -100,6 +130,18 @@ class Block {
   @HiveField(18)
   Map<String, dynamic>? metadata;
 
+  @HiveField(19, defaultValue: false)
+  bool isShowcaseActive;
+
+  @HiveField(20)
+  DateTime? pinnedAt; // null = not pinned; DateTime = pinned at that moment (LIFO)
+
+  @HiveField(21)
+  String? folderId; // null = root; String = ID of IdeaFolder
+
+  @HiveField(22, defaultValue: false)
+  bool isEncrypted; // Indique si `content` est du JSON pur ou un Ciphertext Base64
+
   Block({
     required this.id,
     required this.content,
@@ -120,6 +162,10 @@ class Block {
     this.ideaStatus = 0,
     this.isActive = true,
     this.metadata,
+    this.isShowcaseActive = false,
+    this.pinnedAt,
+    this.folderId,
+    this.isEncrypted = false,
   }) : status = status ?? (isCompleted ? 1 : 0);
 
   // Backward compatibility
@@ -138,6 +184,7 @@ class Block {
     int ideaStatus = 0,
     bool isActive = true,
     Map<String, dynamic>? metadata,
+    bool isShowcaseActive = false,
   }) {
     final now = DateTime.now();
     return Block(
@@ -159,6 +206,9 @@ class Block {
       ideaStatus: ideaStatus,
       isActive: isActive,
       metadata: metadata,
+      isShowcaseActive: isShowcaseActive,
+      folderId: null, // by default new blocks go to root
+      isEncrypted: false,
     );
   }
 
@@ -180,6 +230,12 @@ class Block {
     int? ideaStatus,
     bool? isActive,
     Map<String, dynamic>? metadata,
+    bool? isShowcaseActive,
+    DateTime? pinnedAt,
+    bool clearPin = false, // Pass clearPin: true to set pinnedAt to null
+    String? folderId,
+    bool clearFolder = false, // Pass clearFolder: true to moveToRoot
+    bool? isEncrypted,
   }) {
     return Block(
       id: id,
@@ -201,6 +257,10 @@ class Block {
       ideaStatus: ideaStatus ?? this.ideaStatus,
       isActive: isActive ?? this.isActive,
       metadata: metadata ?? (this.metadata != null ? Map.from(this.metadata!) : null),
+      isShowcaseActive: isShowcaseActive ?? this.isShowcaseActive,
+      pinnedAt: clearPin ? null : (pinnedAt ?? this.pinnedAt),
+      folderId: clearFolder ? null : (folderId ?? this.folderId),
+      isEncrypted: isEncrypted ?? this.isEncrypted,
     );
   }
 }
